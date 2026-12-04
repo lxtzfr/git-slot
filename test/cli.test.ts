@@ -76,6 +76,7 @@ describe('wt', () => {
   it('frees a slot: its links and their links back are gone', () => {
     const r = wt(server, 'free', 'server-2')
     expect(r.status, r.out).toBe(0)
+    expect(r.out).toContain('`wt new 5-x --slot` takes it back')
     expect(readMarker(server2)).toMatchObject({ branch: null, links: {} })
     expect(readMarker(web2).links).toEqual({})
     expect(readBlock(web2).API_URL).toBe('http://localhost:3001')

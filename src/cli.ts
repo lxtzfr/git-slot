@@ -347,7 +347,7 @@ function cmdFree(opts: Opts): void {
   git(slot.path, 'fetch', '--quiet', 'origin')
   git(slot.path, 'switch', '--detach', `origin/${defaultBranch(main)}`)
   releaseSlot(main, slot)
-  log(`${slot.name} is free (branch ${slot.branch} kept: \`wt new --branch ${slot.branch}\` takes it back)`)
+  log(`${slot.name} is free (branch ${slot.branch} kept: \`wt new ${slot.branch} --slot\` takes it back)`)
 }
 
 function cmdRemove(opts: Opts): void {
