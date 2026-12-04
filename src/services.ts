@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { Checkout } from './checkout.js'
 import { projectConfig, readJson } from './config.js'
 import { LOCAL_ENV, readEnv, writeBlock } from './envLocal.js'
+import type { HostOf } from './hosts.js'
 import { checkoutPath, repoMain } from './paths.js'
 import { log as defaultLog, WtError, type Log } from './run.js'
 
@@ -73,8 +74,14 @@ export interface ResolvedEnv {
   skipped: { key: string; reason: string }[]
 }
 
-/** `localDev.env` of the checkout with every placeholder resolved. */
-export function resolveEnv(checkout: Checkout, { env = projectConfig(checkout.path).env ?? {}, portOf = slotPortOf }: { env?: Record<string, string>; portOf?: PortOf } = {}): ResolvedEnv {
+/**
+ * `localDev.env` of the checkout with every placeholder resolved. `hostOf` (opt-in, `serviceHost`, for a tool serving
+ * host names): `{url:...}` becomes `http://<host>`, or stays `http://localhost:<port>` where it gives none.
+ */
+export function resolveEnv(
+  checkout: Checkout,
+  { env = projectConfig(checkout.path).env ?? {}, portOf = slotPortOf, hostOf }: { env?: Record<string, string>; portOf?: PortOf; hostOf?: HostOf } = {},
+): ResolvedEnv {
   const result: ResolvedEnv = { values: {}, secret: [], skipped: [] }
   for (const [key, template] of Object.entries(env)) {
     try {
@@ -86,7 +93,10 @@ export function resolveEnv(checkout: Checkout, { env = projectConfig(checkout.pa
           if (url === null) skip = true
           return url ?? ''
         }
-        const port = portOf(refTarget(checkout, ref))
+        const target = refTarget(checkout, ref)
+        const host = kind === 'url' ? hostOf?.(target) : undefined
+        if (host) return `http://${host}`
+        const port = portOf(target)
         if (port === undefined) throw new WtError(`no port for ${ref}`)
         return kind === 'url' ? `http://localhost:${port}` : String(port)
       })

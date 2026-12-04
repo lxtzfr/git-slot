@@ -55,7 +55,10 @@ In each repo's `package.json` (`myStack`, its name before v2, is still read):
 
 ```json
 "localDev": {
-  "services": { "api": { "port": 3001, "run": "pnpm start:dev" } },
+  "services": {
+    "api": { "port": 3001, "run": "pnpm start:dev" },
+    "db": { "port": 5432, "http": false }
+  },
   "env": {
     "PORT": "{port:api}",
     "WEB_URL": "{url:web/web}",
@@ -65,7 +68,8 @@ In each repo's `package.json` (`myStack`, its name before v2, is still read):
 }
 ```
 
-- `services`: the ports of the main checkout. Slot n adds `10 * (n - 1)`.
+- `services`: the ports of the main checkout. Slot n adds `10 * (n - 1)`. `"http": false`: not an HTTP server (a
+  database), so no local host name (see Library).
 - `env`: the keys written to `.env.local`. `{port:<service>}` and `{url:<service>}` point at this checkout,
   `{port:<repo>/<service>}` at a sibling repo (`<parent>/<repo>`): its main checkout, or the slot `wt link` chose.
   `{database:<KEY>}` takes the main checkout's `.env` URL with the database name suffixed `_<n>` (slots only).
@@ -95,10 +99,24 @@ const { values, skipped } = resolveEnv(checkout, { portOf: (target) => leasedPor
 writeBlock(checkout.path, values)
 ```
 
+Each HTTP service also has a stable host name without a port, `[<service>.]<repo>[-<n>].<org>.localhost`
+(`web.veezbot.localhost`, `web-2.veezbot.localhost`, `robot.workspace.veezbot.localhost`): `<org>` is the `origin`
+remote's owner, the `<service>.` label is left out for a checkout's only service with a port or one named after the
+repo. wt only names them; a tool serving them (a reverse proxy routing by Host) renders `{url:...}` with them:
+
+```ts
+import { refTarget, resolveEnv, serviceHost } from '@lxtzfr/wt'
+
+serviceHost(refTarget(checkout, 'web')) // 'web-2.veezbot.localhost', undefined for "http": false
+resolveEnv(checkout, { portOf, hostOf: serviceHost }) // {url:...} -> http://<host>; {port:...} unchanged
+```
+
+Without `hostOf` (`wt env`), URLs stay `http://localhost:<port>`: a project never needs the proxy.
+
 [porlocal](https://github.com/lxtzfr/porlocal) uses it to give services free ports and keep every `.env.local`
 pointing at them.
 
-Stable contracts (a change is a major version): the slot layout, the `.env.local` block markers, the `localDev` keys,
+Stable contracts (a change is a major version): the slot layout, the host name scheme, the `.env.local` block markers, the `localDev` keys,
 the slot file `my-stack-wt.json` in each worktree's git dir (`version` field), and the library exports.
 
 ## License

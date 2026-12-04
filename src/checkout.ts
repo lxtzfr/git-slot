@@ -15,6 +15,8 @@ export interface Checkout {
   links: Links
 }
 
+export const checkoutName = (repo: string, n: number | null, path: string) => (n === 1 ? repo : n ? `${repo}-${n}` : `${repo}@${basename(path)}`)
+
 /** The checkout `cwd` is in; a folder outside git is its own main checkout. */
 export function resolveCheckout(cwd: string): Checkout {
   let top: string | null = null
@@ -25,8 +27,7 @@ export function resolveCheckout(cwd: string): Checkout {
   const main = top ? mainRoot(path) : path
   const repo = basename(main)
   const n = path === main ? 1 : slotNumber(main, path)
-  const name = n === 1 ? repo : n ? `${repo}-${n}` : `${repo}@${basename(path)}`
-  return { path, main, repo, n, name, links: top ? readMarker(path).links : {} }
+  return { path, main, repo, n, name: checkoutName(repo, n, path), links: top ? readMarker(path).links : {} }
 }
 
 /** Same, for a command that needs the slot layout (its ports, its links). */

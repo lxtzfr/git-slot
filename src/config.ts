@@ -1,5 +1,5 @@
 // What a repo declares in package.json `localDev`:
-//   "services": { "api": { "port": 3001, "run": "pnpm start:dev" } },
+//   "services": { "api": { "port": 3001, "run": "pnpm start:dev" }, "db": { "port": 5432, "http": false } },
 //   "env": { "PORT": "{port:api}", "WEB_URL": "{url:web/web}", "DATABASE_URL": "{database:DATABASE_URL}" },
 //   "wt": { "copy": ["Library"], "setup": ["pnpm install"] }
 // `myStack` is its name before v2, still read when `localDev` is absent.
@@ -13,6 +13,8 @@ const LEGACY_KEY = 'myStack'
 export interface ServiceDecl {
   port?: number
   run?: string
+  /** false: not an HTTP server (a database), so no local host name (hosts.ts). */
+  http?: boolean
 }
 
 export interface ProjectConfig {
