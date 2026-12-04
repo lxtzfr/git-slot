@@ -18,7 +18,7 @@ branch carries the ticket.
 Node 22+, pnpm, `git`. No tracker: issues (GitHub, GitLab, any) stay the caller's job.
 
 ```sh
-pnpm add -D github:lxtzfr/wt#v3.0.0
+pnpm add -D github:lxtzfr/wt#v4.0.0
 ```
 
 pnpm builds it on install (TypeScript): allow that in `package.json` (or `allowBuilds` in `pnpm-workspace.yaml`):
