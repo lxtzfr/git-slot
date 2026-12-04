@@ -1,6 +1,7 @@
 // A checkout's ports and links to sibling repos, declared in package.json `localDev` (config.ts), resolved into its
 // `.env.local` block. Slot n: every declared port + 10 * (n - 1), the database name gets `_<n>`. `<repo>/<service>`:
-// the sibling repo's main checkout, or its slot picked with `wt link`. `.env` (vault) is never written.
+// the sibling repo's main checkout, or its slot picked with `wt link`; `{dir:<repo>}` that checkout's folder (a script
+// reading its files: a spec, a generated client). `.env` (vault) is never written.
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import type { HostOf } from './hosts.js'
 import { checkoutPath, repoMain } from './paths.js'
 import { log as defaultLog, WtError, type Log } from './run.js'
 
-const PLACEHOLDER = /\{(port|url|database):([^}]+)\}/g
+const PLACEHOLDER = /\{(port|url|database|dir):([^}]+)\}/g
 
 export const slotPort = (port: number, n: number) => port + 10 * (n - 1)
 
@@ -53,7 +54,7 @@ export const slotPortOf: PortOf = (target) => {
 /** Every `{port:<ref>}` / `{url:<ref>}` of the env: which key points at which service of which checkout. */
 export function envRefs(checkout: Checkout, env = projectConfig(checkout.path).env ?? {}): { key: string; target: Target }[] {
   return Object.entries(env).flatMap(([key, template]) =>
-    [...template.matchAll(PLACEHOLDER)].filter(([, kind]) => kind !== 'database').map(([, , ref]) => ({ key, target: refTarget(checkout, ref!) })),
+    [...template.matchAll(PLACEHOLDER)].filter(([, kind]) => kind === 'port' || kind === 'url').map(([, , ref]) => ({ key, target: refTarget(checkout, ref!) })),
   )
 }
 
@@ -65,6 +66,14 @@ function resolveDatabase(checkout: Checkout, key: string): string | null {
   const url = new URL(value)
   url.pathname = `${url.pathname.replace(/_\d+$/, '')}_${checkout.n}`
   return url.toString()
+}
+
+/** The folder of `repo`'s checkout this one works with: the same rule as `{url:<repo>/...}` (main, or the linked slot). */
+function siblingDir(checkout: Checkout, repo: string): string {
+  if (repo.includes('/')) throw new WtError(`{dir:${repo}} takes a repo name, not a service`)
+  const { path } = refTarget(checkout, `${repo}/`)
+  if (!existsSync(path)) throw new WtError(`${path} does not exist`)
+  return path
 }
 
 export interface ResolvedEnv {
@@ -93,6 +102,7 @@ export function resolveEnv(
           if (url === null) skip = true
           return url ?? ''
         }
+        if (kind === 'dir') return siblingDir(checkout, ref)
         const target = refTarget(checkout, ref)
         const host = kind === 'url' ? hostOf?.(target) : undefined
         if (host) return `http://${host}`

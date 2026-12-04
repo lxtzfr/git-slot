@@ -40,6 +40,14 @@ describe('resolveEnv', () => {
     expect(envRefs(slot)).toEqual([{ key: 'API_URL', target: { path: slotPath(server, 3), main: server, repo: 'server', n: 3, service: 'api' } }])
   })
 
+  it("gives a sibling checkout's folder: its main, or the linked slot", () => {
+    const env = { SERVER_DIR: '{dir:server}' }
+    expect(resolveEnv(resolveCheckout(web), { env }).values).toEqual({ SERVER_DIR: server })
+    expect(resolveEnv(slot, { env }).values).toEqual({ SERVER_DIR: slotPath(server, 3) })
+    expect(resolveEnv({ ...slot, links: { server: 7 } }, { env }).skipped).toEqual([{ key: 'SERVER_DIR', reason: `${slotPath(server, 7)} does not exist` }])
+    expect(envRefs(slot, env)).toEqual([])
+  })
+
   it('gives a slot its own database, the main checkout keeps its .env', () => {
     writeFileSync(join(server, '.env'), 'DATABASE_URL="postgres://u:p@localhost:5432/app"\n')
     const main = resolveCheckout(server)

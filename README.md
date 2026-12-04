@@ -72,6 +72,8 @@ In each repo's `package.json` (`myStack`, its name before v2, is still read):
   database), so no local host name (see Library).
 - `env`: the keys written to `.env.local`. `{port:<service>}` and `{url:<service>}` point at this checkout,
   `{port:<repo>/<service>}` at a sibling repo (`<parent>/<repo>`): its main checkout, or the slot `wt link` chose.
+  `{dir:<repo>}` is that checkout's folder, for a script reading its files (`"SERVER_DIR": "{dir:server}"`, then
+  `${SERVER_DIR}/openapi/web.json`, falling back to `../server` without wt).
   `{database:<KEY>}` takes the main checkout's `.env` URL with the database name suffixed `_<n>` (slots only).
 - `wt.copy`: files or folders git doesn't carry, copied from the main checkout into a new slot (along with the files
   an `env.map.json` lists). `wt.setup`: commands run in a new slot (default `pnpm install`).
