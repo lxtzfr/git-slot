@@ -25,10 +25,27 @@ describe('wt', () => {
     expect(readBlock(web)).toEqual({ PORT: '4100', API_URL: 'http://localhost:3001' })
   })
 
-  it('creates a slot only when asked', () => {
+  it('puts a ticket in the main checkout when it is free', () => {
+    const r = wt(server, 'new', '--branch', '4-main')
+    expect(r.status, r.out).toBe(0)
+    expect(sh(server, 'git', 'branch', '--show-current')).toBe('4-main')
+    expect(readMarker(server)).toMatchObject({ branch: '4-main' })
+    expect(existsSync(server2)).toBe(false)
+  })
+
+  it('asks before a slot when the main checkout is busy', () => {
     const r = wt(server, 'new', '--branch', '5-x')
     expect(r.status).toBe(1)
+    expect(r.out).toContain('main checkout')
+    expect(r.out).toContain('busy (on 4-main)')
+    expect(r.out).toContain('--slot')
+  })
+
+  it('creates a slot only when asked', () => {
+    const r = wt(server, 'new', '--branch', '5-x', '--slot')
+    expect(r.status).toBe(1)
     expect(r.out).toContain('no free slot')
+    sh(server, 'git', 'switch', '--quiet', 'main')
   })
 
   it('opens a ticket over two repos, linked both ways', () => {
@@ -62,7 +79,7 @@ describe('wt', () => {
   })
 
   it('reuses a free slot for the next ticket', () => {
-    const r = wt(server, 'new', '--branch', '6-y')
+    const r = wt(server, 'new', '--branch', '6-y', '--slot')
     expect(r.status, r.out).toBe(0)
     expect(r.out).toContain('reusing server-2')
   })
@@ -71,6 +88,8 @@ describe('wt', () => {
     writeFileSync(join(web2, 'feature.txt'), 'x\n')
     sh(web2, 'git', 'add', 'feature.txt')
     sh(web2, 'git', 'commit', '--quiet', '-m', '#5: feature')
+    writeFileSync(join(web2, 'feature.txt'), 'y\n')
+    sh(web2, 'git', 'commit', '--quiet', '-am', '#5: feature, second step')
     const r = wt(web, 'done', 'web-2')
     expect(r.status, r.out).toBe(0)
     expect(existsSync(join(web, 'feature.txt'))).toBe(true)
@@ -79,7 +98,7 @@ describe('wt', () => {
     expect(readMarker(web2).branch).toBeNull()
   })
 
-  it('merges from the slot while the main checkout is busy on another branch, leaving it alone', () => {
+  it('fast-forwards a one-commit ticket from the slot while the main checkout is busy on another branch, leaving it alone', () => {
     writeFileSync(join(server2, 'api.txt'), 'x\n')
     sh(server2, 'git', 'add', 'api.txt')
     sh(server2, 'git', 'commit', '--quiet', '-m', '#6: api')
@@ -89,16 +108,17 @@ describe('wt', () => {
     const r = wt(server, 'done', 'server-2')
     expect(r.status, r.out).toBe(0)
     expect(r.out).toContain('main checkout on other: not updated')
+    expect(r.out).toContain('--ff-only')
     expect(sh(server, 'git', 'branch', '--show-current')).toBe('other')
     expect(readFileSync(join(server, 'wip.txt'), 'utf-8')).toBe('wip\n')
     sh(server, 'git', 'fetch', '--quiet', 'origin')
-    expect(sh(server, 'git', 'log', '-1', '--format=%s', 'origin/main')).toBe("#6: Merge branch '6-y'")
+    expect(sh(server, 'git', 'log', '-1', '--format=%s %P', 'origin/main')).toMatch(/^#6: api \w+$/)
     expect(sh(server, 'git', 'branch', '--list', '6-y')).toBe('')
     expect(readMarker(server2).branch).toBeNull()
   })
 
   it('gives a conflicting ticket back to its slot, nothing pushed', () => {
-    expect(wt(server, 'new', '--branch', '7-z').status).toBe(0)
+    expect(wt(server, 'new', '--branch', '7-z', '--slot').status).toBe(0)
     writeFileSync(join(server2, 'api.txt'), 'slot\n')
     sh(server2, 'git', 'commit', '--quiet', '-am', '#7: slot side')
     const other = slotPath(server, 3)

@@ -5,19 +5,20 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { currentCheckout, type Checkout } from './checkout.js'
-import { branchName, createIssue, getIssue, repoSlug, setIssueBody, slugify, type Issue } from './issue.js'
+import { checkoutName, currentCheckout, type Checkout } from './checkout.js'
+import { branchName, createIssue, getIssue, repoIsPublic, repoSlug, setIssueBody, titleSlug, titleWithSlug, type Issue } from './issue.js'
 import { readMarker, writeMarker, type Links } from './marker.js'
 import { normalize, repoMain, slotPath } from './paths.js'
 import { listProjects, registerProject, registryFile } from './registry.js'
 import { git, log, WtError } from './run.js'
 import { applyEnv } from './services.js'
 import { setupSlot } from './setup.js'
-import { defaultBranch, findSlot, isClean, isFree, isMainCheckout, listSlots, mainRoot, unityOpen, type Slot } from './slots.js'
+import { defaultBranch, findSlot, isClean, isFree, isMainCheckout, listSlots, listWorktrees, mainRoot, unityOpen, type Slot } from './slots.js'
 
 const USAGE = `usage:
-  wt new "<title>" [--type Task|Bug|Question] | new --issue <n> | new --branch <name>   [--new-slot] [--link <slot>,..]
-  wt new "<title>" --repos <repo>,<repo>[,..] [--type ..] [--new-slot]   (from the workspace repo: one slot per repo)
+  wt new "<title>" [--type Task|Bug|Question] [--slug <slug>] | new --issue <n> | new --branch <name>   [--slot | --new-slot] [--link <checkout>,..]
+  wt new "<title>" --repos <repo>,<repo>[,..] [--type ..] [--slug <slug>] [--slot | --new-slot]   (from the workspace repo: one issue and checkout per repo)
+    the main checkout takes the ticket when free (default branch, clean); --slot: a free slot, --new-slot: create one
   wt list | wt setup <slot> | wt done <slot> | wt free <slot> | wt remove <slot> [--force]
   wt env | wt link [<repo>-<n> | <repo>]...   (the checkout it runs in)
   wt register [<dir>...] | wt projects   (every command registers its repo in ~/.wt/projects.json; this adds one by hand, lists them)`
@@ -34,7 +35,7 @@ function parse(args: string[]): Opts {
   const opts: Opts = { _: [] }
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!
-    if (arg === '--force' || arg === '--new-slot') opts[arg.slice(2)] = true
+    if (arg === '--force' || arg === '--slot' || arg === '--new-slot') opts[arg.slice(2)] = true
     else if (arg.startsWith('--')) opts[arg.slice(2)] = args[++i]
     else opts._.push(arg)
   }
@@ -83,40 +84,84 @@ function checkoutBranch(path: string, branch: string, base: string): void {
   else git(path, 'switch', '-c', branch, `origin/${base}`)
 }
 
+/** Where a ticket goes: the main checkout when it is free, else a slot, only when asked (`--slot` / `--new-slot`). */
+type Target = { kind: 'main' } | { kind: 'slot'; slot: Slot } | { kind: 'new' }
+
+/** Why the main checkout can't take a ticket (another branch, uncommitted work, Unity open), or null when it is free. */
+function mainBusy(main: string, base: string): string | null {
+  const branch = git(main, 'branch', '--show-current')
+  if (branch !== base) return `on ${branch || 'a detached HEAD'}`
+  if (!isClean(main)) return 'uncommitted changes'
+  if (unityOpen(main)) return 'open in Unity'
+  return null
+}
+
+// Main checkout first: a slot costs disk (Unity Library), a database, an IDE / Unity Hub entry, so it is the user's
+// call. Checked before any issue is created, so a refusal leaves nothing behind.
+function pickTarget(main: string, opts: Opts): Target {
+  const slots = listSlots(main)
+  if (!opts.slot && !opts['new-slot']) {
+    const busy = mainBusy(main, defaultBranch(main))
+    if (!busy) return { kind: 'main' }
+    throw new WtError(`main checkout ${main} busy (${busy}): ask the user, then pass --slot (a free slot) or --new-slot (create one)`)
+  }
+  const slot = slots.find(isFree)
+  if (slot) return { kind: 'slot', slot }
+  if (opts['new-slot']) return { kind: 'new' }
+  if (slots.length) cmdList()
+  throw new WtError('no free slot: free one (wt free <slot> / wt done <slot>) or create one with --new-slot (ask the user first)')
+}
+
+/** The slug: `--slug`, else the title's trailing `(slug)`, else made from its words. */
+const slugOf = (opts: Opts, title: string) => {
+  const slug = str(opts.slug) ?? titleSlug(title)
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) throw new WtError(`slug "${slug}": lowercase words joined by "-"`)
+  return slug
+}
+
 /**
- * From the workspace repo (the repos are its sub-folders): an umbrella issue here, then per repo an issue linking back
- * and that repo's own `wt new` (its setup, its slots), each slot linked to the previous ones (links go both ways).
+ * From the workspace repo (the repos are its sub-folders): one issue per repo, each linking the others, then that
+ * repo's own `wt new` (its setup, its checkout), each linked to the previous ones (links go both ways).
  */
 function cmdNewAcross(opts: Opts): void {
   const main = requireMain()
   const repos = str(opts.repos)!.split(',').map((r) => r.trim()).filter(Boolean)
   const title = opts._[0]
-  if (!title || repos.length < 2) throw new WtError('usage: wt new "<title>" --repos <repo>,<repo>[,..]   (run from the workspace repo)')
+  if (!title || repos.length < 2) throw new WtError('usage: wt new "<title>" --repos <repo>,<repo>[,..] [--slug <slug>]   (run from the workspace repo)')
   for (const repo of repos) if (!existsSync(join(main, repo, '.git'))) throw new WtError(`${repo}: no git repo at ${join(main, repo)}`)
+  const slug = slugOf(opts, title)
+  for (const repo of repos) {
+    const path = normalize(join(main, repo))
+    git(path, 'fetch', '--quiet', 'origin')
+    pickTarget(path, opts)
+  }
   const type = str(opts.type) ?? 'Task'
-  const umbrella = createIssue(main, title, type)
-  const umbrellaRef = `${repoSlug(main)}#${umbrella.number}`
-  log(`umbrella ${umbrellaRef} ${title} (${umbrella.url})`)
-  const parts: string[] = []
-  const slots: string[] = []
-  try {
-    for (const repo of repos) {
-      const path = join(main, repo)
-      const issue = createIssue(path, title, type, `Part of ${umbrellaRef}.`)
-      parts.push(`- [ ] ${repoSlug(path)}#${issue.number}`)
-      console.log('')
-      log(`${repo}: issue #${issue.number}${slots.length ? `, linked to ${slots.join(', ')}` : ''}`)
-      const args = [fileURLToPath(import.meta.url), 'new', '--issue', String(issue.number), ...(opts['new-slot'] ? ['--new-slot'] : []), ...(slots.length ? ['--link', slots.join(',')] : [])]
-      // INIT_CWD wins over cwd: point it at the sub-repo.
-      const r = spawnSync(process.execPath, args, { cwd: path, stdio: 'inherit', env: { ...process.env, INIT_CWD: path } })
-      if (r.status !== 0) throw new WtError(`${repo}: wt new failed (its issue #${issue.number} stays open)`)
-      slots.push(listSlots(normalize(path)).find((s) => s.branch === branchName(issue))!.name)
-    }
-  } finally {
-    setIssueBody(main, umbrella.number, parts.join('\n'))
+  const issues = repos.map((repo) => {
+    const path = join(main, repo)
+    return { repo, path, ref: '', isPublic: false, issue: createIssue(path, titleWithSlug(title, slug), type) }
+  })
+  for (const part of issues) {
+    part.ref = `${repoSlug(part.path)}#${part.issue.number}`
+    part.isPublic = repoIsPublic(part.path)
+  }
+  const checkouts: string[] = []
+  for (const part of issues) {
+    // A public issue never cites a private one (a dead link for everyone else): the private ones link it, not the reverse.
+    const others = issues.filter((o) => o !== part && (o.isPublic || !part.isPublic)).map((o) => o.ref)
+    const linked = others.length ? `Linked: ${others.join(', ')}\n` : ''
+    setIssueBody(part.path, part.issue.number, `${linked}Branch: ${branchName(part.issue, slug)}`)
+    console.log('')
+    log(`${part.repo}: issue ${part.ref}${checkouts.length ? `, linked to ${checkouts.join(', ')}` : ''}`)
+    const flags = ['--slug', slug, ...(opts.slot ? ['--slot'] : []), ...(opts['new-slot'] ? ['--new-slot'] : []), ...(checkouts.length ? ['--link', checkouts.join(',')] : [])]
+    // INIT_CWD wins over cwd: point it at the sub-repo.
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'new', '--issue', String(part.issue.number), ...flags], { cwd: part.path, stdio: 'inherit', env: { ...process.env, INIT_CWD: part.path } })
+    if (r.status !== 0) throw new WtError(`${part.repo}: wt new failed (its issue ${part.ref} stays open)`)
+    const repoMainPath = normalize(part.path)
+    const worktree = listWorktrees(repoMainPath).find((w) => w.branch === branchName(part.issue, slug))!
+    checkouts.push(checkoutName(part.repo, worktree.n, worktree.path))
   }
   console.log('')
-  log(`${umbrellaRef}: ${slots.join(', ')} linked to each other; one session per slot (its /rename above)`)
+  log(`${issues.map((p) => p.ref).join(', ')}: ${checkouts.join(', ')} linked to each other; one session per checkout (its /rename above)`)
 }
 
 function cmdNew(opts: Opts): void {
@@ -125,49 +170,54 @@ function cmdNew(opts: Opts): void {
   const base = defaultBranch(main)
   git(main, 'fetch', '--quiet', 'origin')
   const slots = listSlots(main)
-  let slot = slots.find(isFree)
-  // A slot costs disk (Unity Library), a database, an IDE / Unity Hub entry: creating one is the user's call.
-  if (!slot && !opts['new-slot']) {
-    if (slots.length) cmdList()
-    throw new WtError('no free slot: free one (wt free <slot> / wt done <slot>) or create one with --new-slot (ask the user first)')
-  }
+  const target = pickTarget(main, opts)
 
   let issue: Issue | null = null
   let branch = str(opts.branch)
   if (!branch) {
     if (opts.issue) issue = getIssue(main, str(opts.issue)!)
-    else if (opts._[0]) issue = createIssue(main, opts._[0], str(opts.type) ?? 'Task')
-    else throw new WtError('usage: wt new "<title>" [--type Task] | --issue <n> | --branch <name>')
-    branch = branchName(issue)
+    else if (opts._[0]) issue = createIssue(main, titleWithSlug(opts._[0], slugOf(opts, opts._[0])), str(opts.type) ?? 'Task')
+    else throw new WtError('usage: wt new "<title>" [--type Task] [--slug <slug>] | --issue <n> | --branch <name>')
+    branch = branchName(issue, slugOf(opts, issue.title))
     log(`issue #${issue.number} ${issue.title} (${issue.url})`)
   }
 
   const links = parseLinks(main, opts.link ? [str(opts.link)!] : [])
-  const taken = slots.find((s) => s.branch === branch)
+  const taken = listWorktrees(main).find((w) => w.branch === branch)
   if (taken) throw new WtError(`${branch} is already in ${taken.name}`)
-  const created = !slot
-  if (!slot) {
-    const n = Math.max(1, ...slots.map((s) => s.n)) + 1
-    const path = slotPath(main, n)
-    slot = { n, name: basename(path), path, branch: null }
-    log(`creating ${slot.name} at ${slot.path}`)
-    git(main, 'worktree', 'add', '--detach', slot.path, `origin/${base}`)
-  } else {
-    log(`reusing ${slot.name}`)
-  }
 
-  checkoutBranch(slot.path, branch, base)
-  writeMarker(slot.path, { branch, issue: issue?.number ?? null, title: issue?.title ?? null, links })
-  const checkout = asCheckout(main, slot, links)
-  setupSlot(checkout)
+  let checkout: Checkout
+  if (target.kind === 'main') {
+    log(`main checkout is free: ${branch} goes there`)
+    checkoutBranch(main, branch, base)
+    checkout = { path: main, main, repo: basename(main), n: 1, name: basename(main), links }
+    writeMarker(main, { ...readMarker(main), branch, issue: issue?.number ?? null, title: issue?.title ?? null, links })
+    applyEnv(checkout)
+  } else {
+    let slot: Slot
+    if (target.kind === 'new') {
+      const n = Math.max(1, ...slots.map((s) => s.n)) + 1
+      const path = slotPath(main, n)
+      slot = { n, name: basename(path), path, branch: null }
+      log(`creating ${slot.name} at ${slot.path}`)
+      git(main, 'worktree', 'add', '--detach', slot.path, `origin/${base}`)
+    } else {
+      slot = target.slot
+      log(`reusing ${slot.name}`)
+    }
+    checkoutBranch(slot.path, branch, base)
+    writeMarker(slot.path, { branch, issue: issue?.number ?? null, title: issue?.title ?? null, links })
+    checkout = asCheckout(main, slot, links)
+    setupSlot(checkout)
+  }
   linkBack(checkout, {}, links)
 
-  const name = issue ? `${slot.name} #${issue.number} ${slugify(issue.title)}` : `${slot.name} ${branch}`
+  const name = issue ? `${checkout.name} #${issue.number} ${branch.replace(/^\d+-/, '')}` : `${checkout.name} ${branch}`
   console.log('')
-  log(`${slot.name} is on ${branch}`)
-  console.log(`  open:    code "${slot.path}"   (then start the ticket's Claude session there)`)
+  log(`${checkout.name} is on ${branch}`)
+  if (target.kind !== 'main') console.log(`  open:    code "${checkout.path}"   (then start the ticket's Claude session there)`)
   console.log(`  /rename: ${name}`)
-  if (created && existsSync(join(slot.path, 'Assets'))) console.log(`  Unity:   add "${slot.path}" to Unity Hub once (its path never changes)`)
+  if (target.kind === 'new' && existsSync(join(checkout.path, 'Assets'))) console.log(`  Unity:   add "${checkout.path}" to Unity Hub once (its path never changes)`)
 }
 
 function cmdList(): void {
@@ -261,15 +311,18 @@ function cmdDone(opts: Opts): void {
   // uncommitted work), and a conflict stays in the slot instead of leaving that checkout mid-merge
   git(slot.path, 'fetch', '--quiet', 'origin')
   git(slot.path, 'switch', '--quiet', '--detach', `origin/${base}`)
-  log(`merging ${branch} into ${base} (--no-ff)`)
+  // One commit lands by fast-forward (no merge commit around a single change), several with a merge commit grouping them.
+  const single = git(slot.path, 'rev-list', '--count', `origin/${base}..${branch}`) === '1'
+  log(`merging ${branch} into ${base} (${single ? '--ff-only' : '--no-ff'})`)
   // The ticket number prefixes every commit of the branch (`<n>-<slug>`), the merge included; none: git's own subject.
   const ticket = /^(\d+)-/.exec(branch)?.[1]
   try {
-    git(slot.path, 'merge', '--no-ff', branch, '-m', `${ticket ? `#${ticket}: ` : ''}Merge branch '${branch}'`)
+    if (single) git(slot.path, 'merge', '--ff-only', branch)
+    else git(slot.path, 'merge', '--no-ff', branch, '-m', `${ticket ? `#${ticket}: ` : ''}Merge branch '${branch}'`)
     git(slot.path, 'push', '--quiet', 'origin', `HEAD:${base}`)
   } catch (err) {
     backToBranch(slot.path, branch)
-    throw new WtError(`${branch} not merged (${(err as Error).message}): merge origin/${base} into it in ${slot.name}, then wt done again`)
+    throw new WtError(`${branch} not merged (${(err as Error).message}): rebase it on origin/${base} in ${slot.name}, then wt done again`)
   }
   git(slot.path, 'branch', '-d', branch)
   if (git(main, 'ls-remote', '--heads', 'origin', branch)) git(main, 'push', '--quiet', 'origin', '--delete', branch)

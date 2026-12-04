@@ -33,17 +33,18 @@ Then add `"wt": "wt"` to `scripts` and run it as `pnpm wt <command>`.
 
 | Command | Does |
 |---------|------|
-| `wt new "<title>" [--type Bug]` | Creates the issue (`gh`), takes the first free slot, puts branch `<n>-<slug>` on it, sets it up |
+| `wt new "<title>" [--type Bug] [--slug <slug>]` | Creates the issue `<title> (<slug>)` (`gh`), puts branch `<n>-<slug>` on the main checkout when it is free (default branch, clean, Unity closed); busy, it stops and asks for `--slot` / `--new-slot`. The slug: `--slug`, else the title's trailing `(slug)`, else made from its words |
 | `wt new --issue <n>` / `--branch <name>` | Same, from an existing issue / without a ticket |
-| `wt new ... --new-slot` | Creates a slot when none is free (never implicit: a slot costs disk and setup) |
-| `wt new ... --link server-2` | Links the new slot to another repo's slot, both ways |
-| `wt new "<title>" --repos server,web` | From a workspace repo holding the repos: an umbrella issue, one issue and slot per repo, all linked |
+| `wt new ... --slot` | Takes the first free slot instead of the main checkout, and sets it up |
+| `wt new ... --new-slot` | Same, creating a slot when none is free (never implicit: a slot costs disk and setup) |
+| `wt new ... --link server-2` | Links the ticket's checkout to another repo's slot, both ways |
+| `wt new "<title>" --repos server,web` | From a workspace repo holding the repos: one issue per repo (each linking the others) and one checkout per repo, all linked; every repo is checked before any issue is created |
 | `wt list` | Slots, branch, issue, clean / dirty, links, last session |
 | `wt setup <slot>` | Copies the missing env files again, rewrites `.env.local`, runs the setup commands |
 | `wt env` | Rewrites this checkout's `.env.local` block (after a port or link change) |
 | `wt link [<repo>-<n> \| <repo>]...` | Shows or changes this checkout's links (`<repo>` alone: back to its main checkout) |
 | `wt free <slot>` | Parks the ticket: the slot goes back to the default branch, the branch is kept |
-| `wt done <slot>` | Merges the branch (`--no-ff`, message `#<n>: Merge branch '<branch>'`) into the default branch from the slot itself (whatever the main checkout is on; a conflict leaves the slot on its branch), pushes, deletes it, frees the slot; the main checkout is fast-forwarded only when it is on the default branch |
+| `wt done <slot>` | Lands the branch (one commit: fast-forward; several: `--no-ff`, message `#<n>: Merge branch '<branch>'`) into the default branch from the slot itself (whatever the main checkout is on; a conflict or a branch behind leaves the slot on its branch, to rebase), pushes, deletes it, frees the slot; the main checkout is fast-forwarded only when it is on the default branch |
 | `wt remove <slot> [--force]` | Removes the worktree |
 | `wt register [<dir>...]` / `wt projects` | Adds a repo to the user's map of projects (`~/.wt/projects.json`, every command does it by itself) / lists them |
 

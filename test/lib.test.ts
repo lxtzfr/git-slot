@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BLOCK_END, BLOCK_START, envRefs, listProjects, listWorktrees, registerProject, projectConfig, markerPath, normalize, readBlock, readMarker, refTarget, resolveCheckout, resolveEnv, serviceHost, slotPath, writeBlock, type Checkout } from '../src/index.js'
-import { slugify } from '../src/issue.js'
+import { branchName, slugify, titleSlug, titleWithSlug } from '../src/issue.js'
 import { sh, workspace } from './helpers.js'
 
 const ws = workspace({
@@ -119,6 +119,15 @@ describe('projectConfig', () => {
 
 it('slugifies a title into a branch name', () => {
   expect(slugify("Ma tâche: écran d'accueil du jeu")).toBe('ma-tache-ecran-d-accueil')
+})
+
+it('takes the slug a title carries in parentheses, else makes one', () => {
+  expect(titleSlug('Connexion impossible après expiration (login)')).toBe('login')
+  expect(titleSlug('Écran d’accueil')).toBe('ecran-d-accueil')
+  expect(titleWithSlug('Multi-langue EN / FR', 'localization')).toBe('Multi-langue EN / FR (localization)')
+  expect(titleWithSlug('Connexion (login)', 'other')).toBe('Connexion (login)')
+  expect(branchName({ number: 56, title: 'Multi-langue (localization)' })).toBe('56-localization')
+  expect(branchName({ number: 7, title: 'Anything' }, 'login')).toBe('7-login')
 })
 
 describe('worktrees and the project map', () => {

@@ -21,7 +21,18 @@ export function slugify(title: string): string {
     .replace(/-+$/, '')
 }
 
-export const branchName = (issue: Pick<Issue, 'number' | 'title'>) => `${issue.number}-${slugify(issue.title)}`
+// A ticket's title ends with its branch slug in parentheses (`Connexion impossible (login)`): the title may change, the slug stays.
+const TITLE_SLUG = /\s*\(([a-z0-9]+(?:-[a-z0-9]+)*)\)\s*$/
+
+/** The slug a title carries in its trailing parentheses, else one made from its words. */
+export const titleSlug = (title: string) => TITLE_SLUG.exec(title)?.[1] ?? slugify(title)
+
+/** `title (slug)`; a title already ending with a slug keeps it. */
+export const titleWithSlug = (title: string, slug: string) => (TITLE_SLUG.test(title) ? title : `${title.trim()} (${slug})`)
+
+export const branchName = (issue: Pick<Issue, 'number' | 'title'>, slug?: string) => `${issue.number}-${slug ?? titleSlug(issue.title)}`
+
+export const repoIsPublic = (cwd: string) => run('gh', ['repo', 'view', '--json', 'visibility', '-q', '.visibility'], { cwd }) === 'PUBLIC'
 
 export const repoSlug = (cwd: string) => run('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], { cwd })
 
