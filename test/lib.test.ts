@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BLOCK_END, BLOCK_START, envRefs, listProjects, listWorktrees, registerProject, projectConfig, markerPath, normalize, readBlock, readMarker, resolveCheckout, resolveEnv, slotPath, writeBlock, type Checkout } from '../src/index.js'
+import { BLOCK_END, BLOCK_START, envRefs, listProjects, listWorktrees, registerProject, projectConfig, markerPath, normalize, readBlock, readMarker, refTarget, resolveCheckout, resolveEnv, serviceHost, slotPath, writeBlock, type Checkout } from '../src/index.js'
 import { slugify } from '../src/issue.js'
 import { sh, workspace } from './helpers.js'
 
@@ -48,6 +48,42 @@ describe('resolveEnv', () => {
     const r = resolveEnv({ ...main, path: slotPath(server, 3), n: 3 })
     expect(r.values).toEqual({ PORT: '3021', DATABASE_URL: 'postgres://u:p@localhost:5432/app_3' })
     expect(r.secret).toEqual(['DATABASE_URL'])
+  })
+})
+
+describe('serviceHost', () => {
+  const vz = workspace({
+    web: { services: { web: { port: 4311 } }, env: { PORT: '{port:web}', API_URL: '{url:server/api}', DB_URL: '{url:workspace/db}' } },
+    server: { services: { api: { port: 4310 } } },
+    workspace: { services: { db: { port: 5432, http: false }, stream: { port: 9997 }, robot: { port: 4320 } } },
+  })
+  const tra = workspace({ server: { services: { api: { port: 3001 } } } })
+  for (const repo of ['web', 'server', 'workspace']) sh(vz.main(repo), 'git', 'remote', 'set-url', 'origin', `git@github.com:veezbot/${repo}.git`)
+  sh(tra.main('server'), 'git', 'remote', 'set-url', 'origin', 'https://github.com/TRA-SIM/server.git')
+  const host = (dir: string, service: string, n: number | null = 1, path = dir) => serviceHost(refTarget({ ...resolveCheckout(dir), n, path }, service))
+
+  it("names a checkout's HTTP services under its org", () => {
+    expect(host(vz.main('web'), 'web')).toBe('web.veezbot.localhost')
+    expect(host(vz.main('web'), 'web', 2, slotPath(vz.main('web'), 2))).toBe('web-2.veezbot.localhost')
+    expect(host(vz.main('server'), 'api')).toBe('server.veezbot.localhost')
+    expect(host(vz.main('workspace'), 'robot')).toBe('robot.workspace.veezbot.localhost')
+    expect(host(vz.main('workspace'), 'db')).toBeUndefined()
+    expect(host(tra.main('server'), 'api', 2, slotPath(tra.main('server'), 2))).toBe('server-2.tra-sim.localhost')
+    expect(() => host(vz.main('web'), 'nope')).toThrow('declares no service "nope"')
+  })
+
+  it('names a worktree outside the slots after its folder, an org without a remote after the parent folder', () => {
+    const other = join(vz.root, 'code_protection')
+    sh(vz.main('web'), 'git', 'worktree', 'add', '--quiet', '--detach', other)
+    expect(serviceHost(refTarget(resolveCheckout(other), 'web'))).toBe('web-code-protection.veezbot.localhost')
+    sh(vz.main('server'), 'git', 'remote', 'remove', 'origin')
+    expect(host(vz.main('server'), 'api')).toBe('server.ws.localhost')
+  })
+
+  it('renders {url:...} with the host names only when asked', () => {
+    const web = resolveCheckout(vz.main('web'))
+    expect(resolveEnv(web).values).toEqual({ PORT: '4311', API_URL: 'http://localhost:4310', DB_URL: 'http://localhost:5432' })
+    expect(resolveEnv(web, { hostOf: serviceHost }).values).toEqual({ PORT: '4311', API_URL: 'http://server.ws.localhost', DB_URL: 'http://localhost:5432' })
   })
 })
 
