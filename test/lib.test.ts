@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BLOCK_END, BLOCK_START, envRefs, listProjects, listWorktrees, registerProject, projectConfig, markerPath, normalize, readBlock, readMarker, refTarget, resolveCheckout, resolveEnv, serviceHost, slotPath, writeBlock, type Checkout } from '../src/index.js'
-import { branchName, slugify, titleSlug, titleWithSlug } from '../src/issue.js'
 import { sh, workspace } from './helpers.js'
 
 const ws = workspace({
@@ -24,9 +23,9 @@ describe('resolveCheckout', () => {
     expect(resolveCheckout(plain)).toMatchObject({ path: plain, main: plain, n: 1, links: {} })
   })
 
-  it('reads a marker written before its version field as version 1', () => {
-    writeFileSync(markerPath(slotPath(server, 3)), JSON.stringify({ branch: 'b', links: { web: 2 } }))
-    expect(readMarker(slotPath(server, 3))).toMatchObject({ version: 1, branch: 'b', issue: null, links: { web: 2 } })
+  it('reads an older marker as the current one, dropping its ticket fields', () => {
+    writeFileSync(markerPath(slotPath(server, 3)), JSON.stringify({ version: 1, branch: 'b', issue: 4, title: 'T', links: { web: 2 } }))
+    expect(readMarker(slotPath(server, 3))).toEqual({ version: 2, branch: 'b', lastSession: null, links: { web: 2 } })
   })
 })
 
@@ -117,18 +116,7 @@ describe('projectConfig', () => {
   })
 })
 
-it('slugifies a title into a branch name', () => {
-  expect(slugify("Ma tâche: écran d'accueil du jeu")).toBe('ma-tache-ecran-d-accueil')
-})
 
-it('takes the slug a title carries in parentheses, else makes one', () => {
-  expect(titleSlug('Connexion impossible après expiration (login)')).toBe('login')
-  expect(titleSlug('Écran d’accueil')).toBe('ecran-d-accueil')
-  expect(titleWithSlug('Multi-langue EN / FR', 'localization')).toBe('Multi-langue EN / FR (localization)')
-  expect(titleWithSlug('Connexion (login)', 'other')).toBe('Connexion (login)')
-  expect(branchName({ number: 56, title: 'Multi-langue (localization)' })).toBe('56-localization')
-  expect(branchName({ number: 7, title: 'Anything' }, 'login')).toBe('7-login')
-})
 
 describe('worktrees and the project map', () => {
   it('lists every worktree, those outside the slot layout too', () => {

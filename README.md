@@ -15,7 +15,7 @@ branch carries the ticket.
 
 ## Install
 
-Node 22+, pnpm, `git`; `gh` for the commands that create or read issues.
+Node 22+, pnpm, `git`. No tracker: issues (GitHub, GitLab, any) stay the caller's job.
 
 ```sh
 pnpm add -D github:lxtzfr/wt#v3.0.0
@@ -33,13 +33,12 @@ Then add `"wt": "wt"` to `scripts` and run it as `pnpm wt <command>`.
 
 | Command | Does |
 |---------|------|
-| `wt new "<title>" [--type Bug] [--slug <slug>]` | Creates the issue `<title> (<slug>)` (`gh`), puts branch `<n>-<slug>` on the main checkout when it is free (default branch, clean, Unity closed); busy, it stops and asks for `--slot` / `--new-slot`. The slug: `--slug`, else the title's trailing `(slug)`, else made from its words |
-| `wt new --issue <n>` / `--branch <name>` | Same, from an existing issue / without a ticket |
+| `wt new <branch>` | Puts the branch on the main checkout when it is free (default branch, clean, Unity closed): the existing branch (local or pushed), else a new one from the default branch; busy, it stops and asks for `--slot` / `--new-slot`. wt knows no tracker: name the branch after your ticket (`22-login`), wt reads `<n>-<slug>` for the merge message and the session name |
 | `wt new ... --slot` | Takes the first free slot instead of the main checkout, and sets it up |
 | `wt new ... --new-slot` | Same, creating a slot when none is free (never implicit: a slot costs disk and setup) |
-| `wt new ... --link server-2` | Links the ticket's checkout to another repo's slot, both ways |
-| `wt new "<title>" --repos server,web` | From a workspace repo holding the repos: one issue per repo (each linking the others) and one checkout per repo, all linked; every repo is checked before any issue is created |
-| `wt list` | Slots, branch, issue, clean / dirty, links, last session |
+| `wt new ... --link server-2` | Links the branch's checkout to another repo's slot, both ways |
+| `wt new --repos server=22-login,web=13-login` | From a workspace repo holding the repos: one checkout per repo, its own branch (`wt new <branch> --repos server,web`: the same in each), all linked; every repo is checked before any moves |
+| `wt list` | Slots, branch, clean / dirty, links, last session |
 | `wt setup <slot>` | Copies the missing env files again, rewrites `.env.local`, runs the setup commands |
 | `wt env` | Rewrites this checkout's `.env.local` block (after a port or link change) |
 | `wt link [<repo>-<n> \| <repo>]...` | Shows or changes this checkout's links (`<repo>` alone: back to its main checkout) |

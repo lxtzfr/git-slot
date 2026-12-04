@@ -16,7 +16,7 @@ block. A CLI (`wt`) and the typed library other tools build on (porlocal, my-sta
   library's public surface, nothing else is API.
 - `paths.ts` (slot layout), `slots.ts` (git worktrees), `checkout.ts` (the checkout a cwd is in), `marker.ts` (the
   slot's `my-stack-wt.json` in its git dir), `config.ts` (package.json `localDev`, formerly `myStack`), `services.ts` (ports, links,
-  `resolveEnv`), `hosts.ts` (services' local host names), `envLocal.ts` (the `.env.local` block), `setup.ts`, `issue.ts` (`gh`), `registry.ts` (the user's map of projects, written by every command).
+  `resolveEnv`), `hosts.ts` (services' local host names), `envLocal.ts` (the `.env.local` block), `setup.ts`, `registry.ts` (the user's map of projects, written by every command).
 
 ## Rules
 
@@ -24,7 +24,8 @@ block. A CLI (`wt`) and the typed library other tools build on (porlocal, my-sta
   `localDev` package.json keys, the slot layout, the host name scheme (`serviceHost`), the user's project map `~/.wt/projects.json` (`WT_HOME`), the library exports. Changing one is a breaking change: major bump.
 - Reading and resolving (`resolveCheckout`, `resolveEnv`, `readBlock`, ...) never prints: a daemon calls them. What
   acts logs `[wt] ...` lines (`applyEnv` takes a `log`); the CLI turns a `WtError` into its message and exit 1.
+- No tracker: wt places branches, never creates or reads an issue (GitHub, GitLab, none: the caller's job).
 - Paths go through `normalize()` (realpath, `/`): git prints `C:/...`, a cwd may be a Windows 8.3 short one.
-- Commits start with `#<n>: `, one branch per issue (`<n>-<slug>`), merged with `--no-ff`. No Claude attribution
+- Commits start with `#<n>: `, one branch per issue (`<n>-<slug>`), landed with `wt done`'s rule (one commit: fast-forward, several: `--no-ff`). No Claude attribution
   anywhere (no trailer, no session link). LF only.
 - Release: bump `version`, tag `v<version>`, push the tag (consumers install `github:lxtzfr/wt#v<version>`).

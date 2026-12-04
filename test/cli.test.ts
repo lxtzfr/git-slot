@@ -26,7 +26,7 @@ describe('wt', () => {
   })
 
   it('puts a ticket in the main checkout when it is free', () => {
-    const r = wt(server, 'new', '--branch', '4-main')
+    const r = wt(server, 'new', '4-main')
     expect(r.status, r.out).toBe(0)
     expect(sh(server, 'git', 'branch', '--show-current')).toBe('4-main')
     expect(readMarker(server)).toMatchObject({ branch: '4-main' })
@@ -34,28 +34,32 @@ describe('wt', () => {
   })
 
   it('asks before a slot when the main checkout is busy', () => {
-    const r = wt(server, 'new', '--branch', '5-x')
+    const r = wt(server, 'new', '5-x')
     expect(r.status).toBe(1)
     expect(r.out).toContain('main checkout')
     expect(r.out).toContain('busy (on 4-main)')
     expect(r.out).toContain('--slot')
   })
 
+  it('refuses a name git would refuse as a branch', () => {
+    expect(wt(server, 'new', 'bad..name', '--slot').out).toContain('not a valid branch name')
+  })
+
   it('creates a slot only when asked', () => {
-    const r = wt(server, 'new', '--branch', '5-x', '--slot')
+    const r = wt(server, 'new', '5-x', '--slot')
     expect(r.status).toBe(1)
     expect(r.out).toContain('no free slot')
     sh(server, 'git', 'switch', '--quiet', 'main')
   })
 
   it('opens a ticket over two repos, linked both ways', () => {
-    expect(wt(server, 'new', '--branch', '5-x', '--new-slot').status).toBe(0)
+    expect(wt(server, 'new', '5-x', '--new-slot').status).toBe(0)
     expect(readBlock(server2)).toEqual({ PORT: '3011', WEB_URL: 'http://localhost:4100' })
 
-    const r = wt(web, 'new', '--branch', '5-x', '--new-slot', '--link', 'server-2')
+    const r = wt(web, 'new', '5-x', '--new-slot', '--link', 'server-2')
     expect(r.status, r.out).toBe(0)
     expect(readBlock(web2)).toEqual({ PORT: '4110', API_URL: 'http://localhost:3011' })
-    expect(readMarker(web2)).toMatchObject({ version: 1, branch: '5-x', links: { server: 2 } })
+    expect(readMarker(web2)).toMatchObject({ version: 2, branch: '5-x', links: { server: 2 } })
     expect(readMarker(server2).links).toEqual({ web: 2 })
     expect(readBlock(server2).WEB_URL).toBe('http://localhost:4110')
   })
@@ -79,7 +83,7 @@ describe('wt', () => {
   })
 
   it('reuses a free slot for the next ticket', () => {
-    const r = wt(server, 'new', '--branch', '6-y', '--slot')
+    const r = wt(server, 'new', '6-y', '--slot')
     expect(r.status, r.out).toBe(0)
     expect(r.out).toContain('reusing server-2')
   })
@@ -118,7 +122,7 @@ describe('wt', () => {
   })
 
   it('gives a conflicting ticket back to its slot, nothing pushed', () => {
-    expect(wt(server, 'new', '--branch', '7-z', '--slot').status).toBe(0)
+    expect(wt(server, 'new', '7-z', '--slot').status).toBe(0)
     writeFileSync(join(server2, 'api.txt'), 'slot\n')
     sh(server2, 'git', 'commit', '--quiet', '-am', '#7: slot side')
     const other = slotPath(server, 3)
@@ -152,5 +156,22 @@ describe('wt', () => {
     const other = workspace({ api: {} }).main('api')
     expect(wt(other, 'register').status).toBe(0)
     expect(wt(other, 'projects').out).toContain(other)
+  })
+
+  it('places a branch per repo from the workspace repo, nothing moved when one is busy', () => {
+    const other = workspace({ a: {}, b: {} })
+    sh(other.root, 'git', 'init', '--quiet', '--initial-branch=main')
+    sh(other.root, 'git', 'commit', '--quiet', '--allow-empty', '-m', 'init')
+    writeFileSync(join(other.main('b'), 'wip.txt'), 'wip\n')
+    const busy = wt(other.root, 'new', '--repos', 'a=1-x,b=2-x')
+    expect(busy.status).toBe(1)
+    expect(busy.out).toContain('busy (uncommitted changes)')
+    expect(sh(other.main('a'), 'git', 'branch', '--show-current')).toBe('main')
+
+    sh(other.main('b'), 'git', 'clean', '--quiet', '-f')
+    const r = wt(other.root, 'new', '--repos', 'a=1-x,b=2-x')
+    expect(r.status, r.out).toBe(0)
+    expect(sh(other.main('a'), 'git', 'branch', '--show-current')).toBe('1-x')
+    expect(sh(other.main('b'), 'git', 'branch', '--show-current')).toBe('2-x')
   })
 })

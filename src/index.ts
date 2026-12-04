@@ -11,4 +11,3 @@ export { slotPort, refTarget, declaredPort, slotPortOf, envRefs, resolveEnv, app
 export { serviceHost, type HostOf } from './hosts.js'
 export { mainRoot, isMainCheckout, defaultBranch, listSlots, listWorktrees, findSlot, isClean, unityOpen, isFree, type Slot, type Worktree } from './slots.js'
 export { registerProject, listProjects, registryFile, type RegisteredProject } from './registry.js'
-export { slugify, branchName, titleSlug, titleWithSlug } from './issue.js'
