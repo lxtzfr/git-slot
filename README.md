@@ -18,7 +18,7 @@ branch carries the ticket.
 Node 22+, pnpm, `git`. No tracker: issues (GitHub, GitLab, any) stay the caller's job.
 
 ```sh
-pnpm add -D github:lxtzfr/git-slot#v5.0.0
+pnpm add -D github:lxtzfr/git-slot#v6.1.0
 ```
 
 pnpm builds it on install (TypeScript): allow that in `package.json` (or `allowBuilds` in `pnpm-workspace.yaml`):
@@ -29,11 +29,16 @@ pnpm builds it on install (TypeScript): allow that in `package.json` (or `allowB
 
 Then add `"git-slot": "git-slot"` to `scripts` and run it as `pnpm git-slot <command>` (before v5: `wt`).
 
+## Claude Code skill
+
+The package ships `skills/git-slot/SKILL.md`, the commands and config for a Claude Code session, at the installed
+version: link it into `.claude/skills/` or `~/.claude/skills/` (my-stack does it for its projects).
+
 ## Commands
 
 | Command | Does |
 |---------|------|
-| `git-slot new <branch>` | Puts the branch on the main checkout when it is free (default branch, clean, Unity closed): the existing branch (local or pushed), else a new one from the default branch; busy, it stops and asks for `--slot` / `--new-slot`. wt knows no tracker: name the branch after your ticket (`22-login`), wt reads `<n>-<slug>` for the merge message and the session name |
+| `git-slot new <branch>` | Puts the branch on the main checkout when it is free (default branch, clean, Unity closed): the existing branch (local or pushed), else a new one from the default branch; busy, it stops and asks for `--slot` / `--new-slot`. git-slot knows no tracker: name the branch after your ticket (`22-login`), it reads `<n>-<slug>` for the merge message and the session name |
 | `git-slot new ... --slot` | Takes the first free slot instead of the main checkout, and sets it up |
 | `git-slot new ... --new-slot` | Same, creating a slot when none is free (never implicit: a slot costs disk and setup) |
 | `git-slot new ... --link server-2` | Links the branch's checkout to another repo's slot, both ways |

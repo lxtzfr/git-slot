@@ -12,6 +12,8 @@ block. A CLI (`git-slot`, `wt` before v5) and the typed library other tools buil
 
 ## Layout
 
+- `skills/git-slot/SKILL.md`: the Claude Code skill shipped in the package (consumers link it): a change to a command,
+  an option or the `localDev` config updates it in the same commit.
 - `src/cli.ts`: the commands (`register`, `projects`, `new`, `list`, `setup`, `env`, `link`, `done`, `free`, `remove`); `src/index.ts`: the
   library's public surface, nothing else is API.
 - `paths.ts` (slot layout), `slots.ts` (git worktrees), `checkout.ts` (the checkout a cwd is in), `marker.ts` (the
