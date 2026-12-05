@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BLOCK_END, BLOCK_START, envRefs, listProjects, listWorktrees, registerProject, projectConfig, markerPath, normalize, readBlock, readMarker, refTarget, resolveCheckout, resolveEnv, serviceHost, slotPath, writeBlock, type Checkout } from '../src/index.js'
+import { BLOCK_END, BLOCK_START, envRefs, listProjects, listWorktrees, registerProject, projectConfig, slotConfig, markerPath, LEGACY_MARKER_FILE, writeMarker, normalize, readBlock, readMarker, refTarget, resolveCheckout, resolveEnv, serviceHost, slotPath, writeBlock, type Checkout } from '../src/index.js'
 import { sh, workspace } from './helpers.js'
 
 const ws = workspace({
@@ -26,6 +26,17 @@ describe('resolveCheckout', () => {
   it('reads an older marker as the current one, dropping its ticket fields', () => {
     writeFileSync(markerPath(slotPath(server, 3)), JSON.stringify({ version: 1, branch: 'b', issue: 4, title: 'T', links: { web: 2 } }))
     expect(readMarker(slotPath(server, 3))).toEqual({ version: 2, branch: 'b', lastSession: null, links: { web: 2 } })
+  })
+
+  it('reads the pre-v5 marker file, replaced by the next write', () => {
+    const slot = slotPath(server, 3)
+    const legacy = join(markerPath(slot), '..', LEGACY_MARKER_FILE)
+    writeFileSync(legacy, JSON.stringify({ version: 2, branch: 'old', links: {} }))
+    rmSync(markerPath(slot), { force: true })
+    expect(readMarker(slot).branch).toBe('old')
+    writeMarker(slot, { branch: 'new' })
+    expect(existsSync(legacy)).toBe(false)
+    expect(readMarker(slot).branch).toBe('new')
   })
 })
 
@@ -122,6 +133,11 @@ describe('projectConfig', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ myStack: { env: { A: '1' } }, localDev: { env: { B: '2' } } }))
     expect(projectConfig(dir).env).toEqual({ B: '2' })
   })
+
+  it('reads the slot setup from `slot`, else the pre-v5 `wt` key', () => {
+    expect(slotConfig({ wt: { setup: ['a'] } })).toEqual({ setup: ['a'] })
+    expect(slotConfig({ wt: { setup: ['a'] }, slot: { setup: ['b'] } })).toEqual({ setup: ['b'] })
+  })
 })
 
 
@@ -139,5 +155,11 @@ describe('worktrees and the project map', () => {
     registerProject(gone)
     expect(listProjects().map((p) => p.path)).toContain(server)
     expect(listProjects().map((p) => p.path)).not.toContain(gone)
+  })
+
+  it('still lists the projects of the pre-v5 map', () => {
+    mkdirSync(process.env.WT_HOME!, { recursive: true })
+    writeFileSync(join(process.env.WT_HOME!, 'projects.json'), JSON.stringify({ [web]: new Date().toISOString() }))
+    expect(listProjects().map((p) => p.path)).toEqual(expect.arrayContaining([server, web]))
   })
 })

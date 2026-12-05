@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import { readMarker, type Links } from './marker.js'
 import { normalize, slotNumber } from './paths.js'
-import { git, WtError } from './run.js'
+import { git, SlotError } from './run.js'
 import { mainRoot } from './slots.js'
 
 /** A repo's main checkout (n = 1) or one of its slots; n = null for a worktree outside the slot layout. */
@@ -33,6 +33,6 @@ export function resolveCheckout(cwd: string): Checkout {
 /** Same, for a command that needs the slot layout (its ports, its links). */
 export function currentCheckout(cwd: string): Checkout & { n: number } {
   const checkout = resolveCheckout(cwd)
-  if (checkout.n === null) throw new WtError(`${checkout.path} is neither the main checkout ${checkout.main} nor one of its slots`)
+  if (checkout.n === null) throw new SlotError(`${checkout.path} is neither the main checkout ${checkout.main} nor one of its slots`)
   return checkout as Checkout & { n: number }
 }

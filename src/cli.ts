@@ -9,18 +9,18 @@ import { checkoutName, currentCheckout, type Checkout } from './checkout.js'
 import { readMarker, writeMarker, type Links } from './marker.js'
 import { normalize, repoMain, slotPath } from './paths.js'
 import { listProjects, registerProject, registryFile } from './registry.js'
-import { git, log, WtError } from './run.js'
+import { git, log, SlotError } from './run.js'
 import { applyEnv } from './services.js'
 import { setupSlot } from './setup.js'
 import { defaultBranch, findSlot, isClean, isFree, isMainCheckout, listSlots, listWorktrees, mainRoot, unityOpen, type Slot } from './slots.js'
 
 const USAGE = `usage:
-  wt new <branch> [--slot | --new-slot] [--link <checkout>,..]
-  wt new [<branch>] --repos <repo>[=<branch>],<repo>[=<branch>][,..] [--slot | --new-slot]   (from the workspace repo: one checkout per repo, linked)
+  git-slot new <branch> [--slot | --new-slot] [--link <checkout>,..]
+  git-slot new [<branch>] --repos <repo>[=<branch>],<repo>[=<branch>][,..] [--slot | --new-slot]   (from the workspace repo: one checkout per repo, linked)
     the main checkout takes the branch when free (default branch, clean, Unity closed); --slot: a free slot, --new-slot: create one
-  wt list | wt setup <slot> | wt done <slot> | wt free <slot> | wt remove <slot> [--force]
-  wt env | wt link [<repo>-<n> | <repo>]...   (the checkout it runs in)
-  wt register [<dir>...] | wt projects   (every command registers its repo in ~/.wt/projects.json; this adds one by hand, lists them)`
+  git-slot list | git-slot setup <slot> | git-slot done <slot> | git-slot free <slot> | git-slot remove <slot> [--force]
+  git-slot env | git-slot link [<repo>-<n> | <repo>]...   (the checkout it runs in)
+  git-slot register [<dir>...] | git-slot projects   (every command registers its repo in ~/.git-slot/projects.json; this adds one by hand, lists them)`
 
 // pnpm runs a script from the package root: INIT_CWD is where the user typed it.
 const cwd = normalize(process.env.INIT_CWD || process.cwd())
@@ -45,13 +45,13 @@ const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 function requireMain(): string {
   const main = mainRoot(cwd)
-  if (!isMainCheckout(cwd)) throw new WtError(`run it from the main checkout (${main}), not from a slot`)
+  if (!isMainCheckout(cwd)) throw new SlotError(`run it from the main checkout (${main}), not from a slot`)
   return main
 }
 
 function requireSlot(main: string, name: string | undefined): Slot {
   const slot = name ? findSlot(main, name) : undefined
-  if (!slot) throw new WtError(`unknown slot "${name ?? ''}": ${listSlots(main).map((s) => s.name).join(', ') || 'none yet'}`)
+  if (!slot) throw new SlotError(`unknown slot "${name ?? ''}": ${listSlots(main).map((s) => s.name).join(', ') || 'none yet'}`)
   return slot
 }
 
@@ -63,9 +63,9 @@ function parseLinks(main: string, args: string[], links: Links = {}): Links {
   for (const arg of args.flatMap((a) => a.split(','))) {
     const [, repo, n] = arg.match(/^(.+?)(?:-(\d+))?$/)!
     const target = repoMain(main, repo!)
-    if (!existsSync(target)) throw new WtError(`no checkout of ${repo} at ${target}`)
+    if (!existsSync(target)) throw new SlotError(`no checkout of ${repo} at ${target}`)
     if (!n || n === '1') delete next[repo!]
-    else if (!existsSync(slotPath(target, Number(n)))) throw new WtError(`no slot ${arg} at ${slotPath(target, Number(n))}`)
+    else if (!existsSync(slotPath(target, Number(n)))) throw new SlotError(`no slot ${arg} at ${slotPath(target, Number(n))}`)
     else next[repo!] = Number(n)
   }
   return next
@@ -102,40 +102,40 @@ function pickTarget(main: string, opts: Opts): Target {
   if (!opts.slot && !opts['new-slot']) {
     const busy = mainBusy(main, defaultBranch(main))
     if (!busy) return { kind: 'main' }
-    throw new WtError(`main checkout ${main} busy (${busy}): ask the user, then pass --slot (a free slot) or --new-slot (create one)`)
+    throw new SlotError(`main checkout ${main} busy (${busy}): ask the user, then pass --slot (a free slot) or --new-slot (create one)`)
   }
   const slot = slots.find(isFree)
   if (slot) return { kind: 'slot', slot }
   if (opts['new-slot']) return { kind: 'new' }
   if (slots.length) cmdList()
-  throw new WtError('no free slot: free one (wt free <slot> / wt done <slot>) or create one with --new-slot (ask the user first)')
+  throw new SlotError('no free slot: free one (git-slot free <slot> / git-slot done <slot>) or create one with --new-slot (ask the user first)')
 }
 
 /** A branch name git accepts (`22-localization`, `fix/login`); the tracker that numbered it is the caller's business. */
 function requireBranch(branch: string | undefined, usage: string): string {
-  if (!branch) throw new WtError(usage)
+  if (!branch) throw new SlotError(usage)
   try {
     git(cwd, 'check-ref-format', '--branch', branch)
   } catch {
-    throw new WtError(`"${branch}" is not a valid branch name`)
+    throw new SlotError(`"${branch}" is not a valid branch name`)
   }
   return branch
 }
 
 /**
- * From the workspace repo (the repos are its sub-folders): each repo's own `wt new` (its setup, its checkout), each
+ * From the workspace repo (the repos are its sub-folders): each repo's own `git-slot new` (its setup, its checkout), each
  * linked to the previous ones (links go both ways). `server=22-x,web=13-x`: a branch per repo (each tracker numbers
  * its own); a bare repo takes the branch given as the argument.
  */
 function cmdNewAcross(opts: Opts): void {
   const main = requireMain()
-  const usage = 'usage: wt new [<branch>] --repos <repo>[=<branch>],<repo>[=<branch>][,..]   (run from the workspace repo)'
+  const usage = 'usage: git-slot new [<branch>] --repos <repo>[=<branch>],<repo>[=<branch>][,..]   (run from the workspace repo)'
   const parts = str(opts.repos)!.split(',').map((r) => r.trim()).filter(Boolean).map((entry) => {
     const [repo, own] = entry.split('=') as [string, string | undefined]
     return { repo, path: normalize(join(main, repo)), branch: requireBranch(own ?? opts._[0], usage) }
   })
-  if (parts.length < 2) throw new WtError(usage)
-  for (const part of parts) if (!existsSync(join(part.path, '.git'))) throw new WtError(`${part.repo}: no git repo at ${part.path}`)
+  if (parts.length < 2) throw new SlotError(usage)
+  for (const part of parts) if (!existsSync(join(part.path, '.git'))) throw new SlotError(`${part.repo}: no git repo at ${part.path}`)
   // Every repo checked before the first one moves: a busy checkout leaves nothing half done.
   for (const part of parts) {
     git(part.path, 'fetch', '--quiet', 'origin')
@@ -148,7 +148,7 @@ function cmdNewAcross(opts: Opts): void {
     const flags = [...(opts.slot ? ['--slot'] : []), ...(opts['new-slot'] ? ['--new-slot'] : []), ...(checkouts.length ? ['--link', checkouts.join(',')] : [])]
     // INIT_CWD wins over cwd: point it at the sub-repo.
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'new', part.branch, ...flags], { cwd: part.path, stdio: 'inherit', env: { ...process.env, INIT_CWD: part.path } })
-    if (r.status !== 0) throw new WtError(`${part.repo}: wt new failed`)
+    if (r.status !== 0) throw new SlotError(`${part.repo}: git-slot new failed`)
     const worktree = listWorktrees(part.path).find((w) => w.branch === part.branch)!
     checkouts.push(checkoutName(part.repo, worktree.n, worktree.path))
   }
@@ -159,12 +159,12 @@ function cmdNewAcross(opts: Opts): void {
 function cmdNew(opts: Opts): void {
   if (opts.repos) return cmdNewAcross(opts)
   const main = requireMain()
-  const branch = requireBranch(opts._[0], 'usage: wt new <branch> [--slot | --new-slot] [--link <checkout>,..]')
+  const branch = requireBranch(opts._[0], 'usage: git-slot new <branch> [--slot | --new-slot] [--link <checkout>,..]')
   const base = defaultBranch(main)
   git(main, 'fetch', '--quiet', 'origin')
   const slots = listSlots(main)
   const taken = listWorktrees(main).find((w) => w.branch === branch)
-  if (taken) throw new WtError(`${branch} is already in ${taken.name}`)
+  if (taken) throw new SlotError(`${branch} is already in ${taken.name}`)
   const target = pickTarget(main, opts)
   const links = parseLinks(main, opts.link ? [str(opts.link)!] : [])
 
@@ -277,15 +277,15 @@ function releaseSlot(main: string, slot: Slot): void {
 }
 
 function requireIdle(slot: Slot): void {
-  if (!isClean(slot.path)) throw new WtError(`${slot.name} has uncommitted changes: commit them first`)
-  if (unityOpen(slot.path)) throw new WtError(`${slot.name} is open in Unity: close it first`)
+  if (!isClean(slot.path)) throw new SlotError(`${slot.name} has uncommitted changes: commit them first`)
+  if (unityOpen(slot.path)) throw new SlotError(`${slot.name} is open in Unity: close it first`)
 }
 
 function cmdDone(opts: Opts): void {
   const main = requireMain()
   const slot = requireSlot(main, opts._[0])
   const { branch } = slot
-  if (!branch) throw new WtError(`${slot.name} has no branch: nothing to merge`)
+  if (!branch) throw new SlotError(`${slot.name} has no branch: nothing to merge`)
   requireIdle(slot)
   const base = defaultBranch(main)
 
@@ -304,7 +304,7 @@ function cmdDone(opts: Opts): void {
     git(slot.path, 'push', '--quiet', 'origin', `HEAD:${base}`)
   } catch (err) {
     backToBranch(slot.path, branch)
-    throw new WtError(`${branch} not merged (${(err as Error).message}): rebase it on origin/${base} in ${slot.name}, then wt done again`)
+    throw new SlotError(`${branch} not merged (${(err as Error).message}): rebase it on origin/${base} in ${slot.name}, then git-slot done again`)
   }
   git(slot.path, 'branch', '-d', branch)
   if (git(main, 'ls-remote', '--heads', 'origin', branch)) git(main, 'push', '--quiet', 'origin', '--delete', branch)
@@ -342,18 +342,18 @@ function updateMain(main: string, base: string): void {
 function cmdFree(opts: Opts): void {
   const main = requireMain()
   const slot = requireSlot(main, opts._[0])
-  if (!slot.branch) throw new WtError(`${slot.name} is already free`)
+  if (!slot.branch) throw new SlotError(`${slot.name} is already free`)
   requireIdle(slot)
   git(slot.path, 'fetch', '--quiet', 'origin')
   git(slot.path, 'switch', '--detach', `origin/${defaultBranch(main)}`)
   releaseSlot(main, slot)
-  log(`${slot.name} is free (branch ${slot.branch} kept: \`wt new ${slot.branch} --slot\` takes it back)`)
+  log(`${slot.name} is free (branch ${slot.branch} kept: \`git-slot new ${slot.branch} --slot\` takes it back)`)
 }
 
 function cmdRemove(opts: Opts): void {
   const main = requireMain()
   const slot = requireSlot(main, opts._[0])
-  if (unityOpen(slot.path)) throw new WtError(`${slot.name} is open in Unity: close it first`)
+  if (unityOpen(slot.path)) throw new SlotError(`${slot.name} is open in Unity: close it first`)
   linkBack(asCheckout(main, slot, {}), readMarker(slot.path).links, {})
   git(main, 'worktree', 'remove', ...(opts.force ? ['--force'] : []), slot.path)
   log(`${slot.name} removed${slot.branch ? ` (branch ${slot.branch} kept)` : ''}`)
@@ -379,11 +379,11 @@ const [command, ...rest] = process.argv.slice(2)
 if (!command || command === '--help' || command === '-h') {
   console.log(USAGE)
 } else if (!commands[command]) {
-  console.error(`[wt] unknown command "${command}"\n${USAGE}`)
+  console.error(`[git-slot] unknown command "${command}"\n${USAGE}`)
   process.exit(1)
 } else {
   try {
-    // Automatic: whatever wt runs for, its repo joins the user's map (a folder outside git, or a failed write: skipped).
+    // Automatic: whatever git-slot runs for, its repo joins the user's map (a folder outside git, or a failed write: skipped).
     if (command !== 'register' && command !== 'projects') {
       try {
         registerProject(mainRoot(cwd))
@@ -391,8 +391,8 @@ if (!command || command === '--help' || command === '-h') {
     }
     commands[command](parse(rest))
   } catch (err) {
-    if (!(err instanceof WtError)) throw err
-    console.error(`[wt] ${err.message}`)
+    if (!(err instanceof SlotError)) throw err
+    console.error(`[git-slot] ${err.message}`)
     process.exit(1)
   }
 }

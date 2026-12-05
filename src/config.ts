@@ -1,7 +1,7 @@
 // What a repo declares in package.json `localDev`:
 //   "services": { "api": { "port": 3001, "run": "pnpm start:dev" }, "db": { "port": 5432, "http": false } },
 //   "env": { "PORT": "{port:api}", "WEB_URL": "{url:web/web}", "DATABASE_URL": "{database:DATABASE_URL}" },
-//   "wt": { "copy": ["Library"], "setup": ["pnpm install"] }
+//   "slot": { "copy": ["Library"], "setup": ["pnpm install"] }   (`wt` before v5, still read)
 // `myStack` is its name before v2, still read when `localDev` is absent.
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -20,8 +20,17 @@ export interface ServiceDecl {
 export interface ProjectConfig {
   services?: Record<string, ServiceDecl>
   env?: Record<string, string>
-  wt?: { copy?: string[]; setup?: string[] }
+  slot?: SlotSetup
+  /** `slot` before v5. */
+  wt?: SlotSetup
 }
+
+export interface SlotSetup {
+  copy?: string[]
+  setup?: string[]
+}
+
+export const slotConfig = (config: ProjectConfig): SlotSetup => config.slot ?? config.wt ?? {}
 
 export function readJson(path: string): any {
   try {

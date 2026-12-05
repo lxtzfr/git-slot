@@ -1,4 +1,5 @@
-// The projects wt (or a tool built on it) ran in, one map per user: `~/.wt/projects.json` (`WT_HOME` moves it).
+// The projects git-slot (or a tool built on it) ran in, one map per user: `~/.git-slot/projects.json`
+// (`GIT_SLOT_HOME` moves it); before v5 `~/.wt/projects.json` (`WT_HOME`), still read.
 // A tool lists them to show every project, not only what it launched itself.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -15,15 +16,23 @@ export interface RegisteredProject {
 
 const REFRESH_MS = 60 * 60 * 1000
 
-export const registryFile = () => join(process.env.WT_HOME || join(homedir(), '.wt'), 'projects.json')
+export const registryFile = () => join(process.env.GIT_SLOT_HOME || join(homedir(), '.git-slot'), 'projects.json')
+const legacyRegistryFile = () => join(process.env.WT_HOME || join(homedir(), '.wt'), 'projects.json')
 
-function read(): Record<string, string> {
+function readFile(file: string): Record<string, string> {
   try {
-    const data = JSON.parse(readFileSync(registryFile(), 'utf-8')) as Record<string, string>
+    const data = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, string>
     return data && typeof data === 'object' ? data : {}
   } catch {
     return {}
   }
+}
+
+// Both files merged, a project's latest `lastSeen` kept: a tool still on an older version writes the legacy one.
+function read(): Record<string, string> {
+  const merged = readFile(legacyRegistryFile())
+  for (const [path, seen] of Object.entries(readFile(registryFile()))) if (!merged[path] || merged[path] < seen) merged[path] = seen
+  return merged
 }
 
 /** Adds a main checkout (or refreshes its `lastSeen`, at most hourly: a command is not a write each time). */

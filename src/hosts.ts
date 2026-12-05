@@ -1,11 +1,11 @@
 // Stable local host names for HTTP services, `[<service>.]<checkout>.<org>.localhost` (`web-2.veezbot.localhost`),
-// for a reverse proxy routing by Host to whatever port the service has (porlocal). wt only names; it never serves.
+// for a reverse proxy routing by Host to whatever port the service has (porlocal). git-slot only names; it never serves.
 // Browsers resolve `*.localhost` to loopback by themselves, other clients need a hosts-file entry (porlocal's job).
 
 import { basename, dirname } from 'node:path'
 import { checkoutName } from './checkout.js'
 import { projectConfig } from './config.js'
-import { git, WtError } from './run.js'
+import { git, SlotError } from './run.js'
 import type { Target } from './services.js'
 
 /** Lower-case a-z0-9-, 63 chars at most: `TRA-SIM` -> `tra-sim`, `my-stack@code_protection` -> `my-stack-code-protection`. */
@@ -18,7 +18,7 @@ export function dnsLabel(text: string): string {
     .replace(/^-+/, '')
     .slice(0, 63)
     .replace(/-+$/, '')
-  if (!label) throw new WtError(`"${text}" gives an empty host name label`)
+  if (!label) throw new SlotError(`"${text}" gives an empty host name label`)
   return label
 }
 
@@ -46,7 +46,7 @@ export type HostOf = (target: Target) => string | undefined
 export const serviceHost: HostOf = (target) => {
   const services = projectConfig(target.path).services ?? projectConfig(target.main).services ?? {}
   const decl = services[target.service]
-  if (!decl?.port) throw new WtError(`${target.repo} declares no service "${target.service}" with a port (localDev.services)`)
+  if (!decl?.port) throw new SlotError(`${target.repo} declares no service "${target.service}" with a port (localDev.services)`)
   if (decl.http === false) return undefined
   const withPort = Object.values(services).filter((s) => s.port).length
   const prefix = withPort === 1 || dnsLabel(target.service) === dnsLabel(target.repo) ? '' : `${dnsLabel(target.service)}.`

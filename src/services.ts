@@ -1,6 +1,6 @@
 // A checkout's ports and links to sibling repos, declared in package.json `localDev` (config.ts), resolved into its
 // `.env.local` block. Slot n: every declared port + 10 * (n - 1), the database name gets `_<n>`. `<repo>/<service>`:
-// the sibling repo's main checkout, or its slot picked with `wt link`; `{dir:<repo>}` that checkout's folder (a script
+// the sibling repo's main checkout, or its slot picked with `git-slot link`; `{dir:<repo>}` that checkout's folder (a script
 // reading its files: a spec, a generated client). `.env` (vault) is never written.
 
 import { existsSync } from 'node:fs'
@@ -10,7 +10,7 @@ import { projectConfig, readJson } from './config.js'
 import { LOCAL_ENV, readEnv, writeBlock } from './envLocal.js'
 import type { HostOf } from './hosts.js'
 import { checkoutPath, repoMain } from './paths.js'
-import { log as defaultLog, WtError, type Log } from './run.js'
+import { log as defaultLog, SlotError, type Log } from './run.js'
 
 const PLACEHOLDER = /\{(port|url|database|dir):([^}]+)\}/g
 
@@ -42,12 +42,12 @@ export function declaredPort(path: string, main: string, service: string): numbe
 /** Where a target listens; undefined or a throw: its key is skipped. */
 export type PortOf = (target: Target) => number | undefined
 
-/** wt's own answer: the declared port, shifted for the slot. Another tool (porlocal) passes the ports it leased. */
+/** git-slot's own answer: the declared port, shifted for the slot. Another tool (porlocal) passes the ports it leased. */
 export const slotPortOf: PortOf = (target) => {
-  if (target.n === null) throw new WtError(`${target.path} is outside the slot layout: no port to derive`)
-  if (!existsSync(target.path)) throw new WtError(`${target.path} does not exist`)
+  if (target.n === null) throw new SlotError(`${target.path} is outside the slot layout: no port to derive`)
+  if (!existsSync(target.path)) throw new SlotError(`${target.path} does not exist`)
   const port = declaredPort(target.path, target.main, target.service)
-  if (!port) throw new WtError(`${target.repo} declares no service "${target.service}" with a port (localDev.services)`)
+  if (!port) throw new SlotError(`${target.repo} declares no service "${target.service}" with a port (localDev.services)`)
   return slotPort(port, target.n)
 }
 
@@ -62,7 +62,7 @@ export function envRefs(checkout: Checkout, env = projectConfig(checkout.path).e
 function resolveDatabase(checkout: Checkout, key: string): string | null {
   if (checkout.n === 1 || checkout.n === null) return null
   const value = readEnv(join(checkout.main, '.env'))[key]
-  if (!value) throw new WtError(`no ${key} in ${join(checkout.main, '.env')}`)
+  if (!value) throw new SlotError(`no ${key} in ${join(checkout.main, '.env')}`)
   const url = new URL(value)
   url.pathname = `${url.pathname.replace(/_\d+$/, '')}_${checkout.n}`
   return url.toString()
@@ -70,9 +70,9 @@ function resolveDatabase(checkout: Checkout, key: string): string | null {
 
 /** The folder of `repo`'s checkout this one works with: the same rule as `{url:<repo>/...}` (main, or the linked slot). */
 function siblingDir(checkout: Checkout, repo: string): string {
-  if (repo.includes('/')) throw new WtError(`{dir:${repo}} takes a repo name, not a service`)
+  if (repo.includes('/')) throw new SlotError(`{dir:${repo}} takes a repo name, not a service`)
   const { path } = refTarget(checkout, `${repo}/`)
-  if (!existsSync(path)) throw new WtError(`${path} does not exist`)
+  if (!existsSync(path)) throw new SlotError(`${path} does not exist`)
   return path
 }
 
@@ -107,7 +107,7 @@ export function resolveEnv(
         const host = kind === 'url' ? hostOf?.(target) : undefined
         if (host) return `http://${host}`
         const port = portOf(target)
-        if (port === undefined) throw new WtError(`no port for ${ref}`)
+        if (port === undefined) throw new SlotError(`no port for ${ref}`)
         return kind === 'url' ? `http://localhost:${port}` : String(port)
       })
       if (!skip) result.values[key] = value
