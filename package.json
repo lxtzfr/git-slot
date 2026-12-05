@@ -1,13 +1,12 @@
 {
   "name": "@lxtzfr/git-slot",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "Git worktree slots for multi-repo dev: one slot per ticket, its own ports, links between repos in .env.local",
   "license": "MIT",
   "type": "module",
   "repository": "github:lxtzfr/git-slot",
   "bin": {
-    "git-slot": "dist/cli.js",
-    "wt": "dist/wt.js"
+    "git-slot": "dist/cli.js"
   },
   "exports": {
     ".": {

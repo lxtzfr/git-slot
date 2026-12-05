@@ -2,9 +2,6 @@ import { execFileSync, execSync } from 'node:child_process'
 
 /** A failure the CLI prints as is (no stack): a wrong argument, a dirty slot, a failed command. */
 export class SlotError extends Error {}
-/** @deprecated `SlotError` since v5. */
-export const WtError = SlotError
-export type WtError = SlotError
 
 export type Log = (message: string) => void
 export const log: Log = (message) => console.log(`[git-slot] ${message}`)

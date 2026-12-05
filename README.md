@@ -27,7 +27,7 @@ pnpm builds it on install (TypeScript): allow that in `package.json` (or `allowB
 "pnpm": { "onlyBuiltDependencies": ["@lxtzfr/git-slot"] }
 ```
 
-Then add `"git-slot": "git-slot"` to `scripts` and run it as `pnpm git-slot <command>` (before v5: `wt`, still installed as a deprecated alias).
+Then add `"git-slot": "git-slot"` to `scripts` and run it as `pnpm git-slot <command>` (before v5: `wt`).
 
 ## Commands
 

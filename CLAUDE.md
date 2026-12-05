@@ -2,7 +2,7 @@
 
 Worktree slots for multi-repo dev (`@lxtzfr/git-slot`, formerly `@lxtzfr/wt`): one long-lived worktree per ticket (`<parent>.wt/<repo>-<n>`), its
 own ports (declared + 10 per slot), links between sibling repos' slots, all written to each checkout's `.env.local`
-block. A CLI (`git-slot`; `wt` a deprecated alias, `src/wt.ts`) and the typed library other tools build on (porlocal, my-stack's core kit).
+block. A CLI (`git-slot`, `wt` before v5) and the typed library other tools build on (porlocal, my-stack's core kit).
 
 ## Commands
 
