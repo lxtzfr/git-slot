@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>git-slot: a worktree per ticket, its own ports, its repos linked</title>
+<meta name="description" content="Git worktree slots for multi-repo development: work on several tickets in parallel, each in its own long-lived worktree with its own ports, and point the repos of a ticket at each other through .env.local.">
+<meta property="og:title" content="git-slot">
+<meta property="og:description" content="A worktree per ticket, its own ports, its repos linked through .env.local.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #101113;
+    --panel: #1a1b1e;
+    --line: #2c2e33;
+    --text: #e9ecef;
+    --muted: #9ba1a8;
+    --accent: #7950f2;
+    --blue: #228be6;
+    --teal: #12b886;
+    --yellow: #fab005;
+    --orange: #fd7e14;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--text); }
+  .brand img { width: 28px; height: 28px; }
+  nav .links { display: flex; gap: 22px; font-size: 15px; }
+  nav .links a { color: var(--muted); }
+
+  header.hero { padding: 64px 0 40px; text-align: center; }
+  .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -0.02em; }
+  .hero h1 span {
+    background: linear-gradient(90deg, var(--accent), var(--blue));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .hero p { color: var(--muted); font-size: 19px; max-width: 680px; margin: 0 auto 30px; }
+  .cta { display: inline-flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .btn { display: inline-block; padding: 11px 20px; border-radius: 8px; font-weight: 600; border: 1px solid var(--line); color: var(--text); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:hover { text-decoration: none; filter: brightness(1.1); }
+
+  /* A terminal window: the output below is a real run on a made-up "acme" workspace. */
+  .term {
+    margin: 48px auto 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0b0c0e;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+    text-align: left;
+  }
+  .term .bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .term .bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); display: inline-block; }
+  .term .bar span { margin-left: 8px; }
+  .term pre { margin: 0; padding: 16px 18px; border: 0; border-radius: 0; background: none; }
+  .p { color: var(--teal); }
+  .c { color: var(--text); font-weight: 600; }
+  .o { color: var(--muted); }
+  .k { color: var(--yellow); }
+  .v { color: var(--blue); }
+  .h { color: var(--accent); }
+
+  section { padding: 80px 0 0; }
+  section h2 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  section .lead { color: var(--muted); margin: 0 0 32px; max-width: 720px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+
+  .feature { display: grid; grid-template-columns: 1fr 1.6fr; gap: 40px; align-items: center; margin-bottom: 64px; }
+  .feature.flip { grid-template-columns: 1.6fr 1fr; }
+  .feature.flip .text { order: 2; }
+  .feature .term { margin: 0; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
+  .feature h3 { font-size: 22px; margin: 0 0 10px; }
+  .feature ul { margin: 0; padding-left: 20px; color: var(--muted); }
+  .feature li { margin: 4px 0; }
+
+  .install { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 32px; }
+  .install ol { margin: 0 0 16px; padding-left: 20px; color: var(--muted); }
+  .install li { margin: 8px 0; }
+  pre { margin: 8px 0 0; padding: 14px 16px; background: #0b0c0e; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font-size: 14px; line-height: 1.5; }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; background: #0b0c0e; border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; color: var(--text); font-size: 14px; }
+  pre code { background: none; border: 0; padding: 0; }
+
+  footer { margin-top: 96px; padding: 28px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 800px) {
+    .feature, .feature.flip { grid-template-columns: 1fr; }
+    .feature.flip .text { order: 0; }
+    nav .links { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><img src="icon.svg" alt="">git-slot</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#tour">Tour</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/lxtzfr/git-slot">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <h1>Several tickets at once,<br><span>one slot each</span></h1>
+    <p>git-slot gives each ticket its own long-lived git worktree, its own ports, and points the repos of the ticket at each other through <code>.env.local</code>. Your API on <code>3011</code>, its web app on <code>4110</code> calling it, while <code>main</code> keeps running on <code>3001</code>.</p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Install</a>
+      <a class="btn" href="https://github.com/lxtzfr/git-slot">View on GitHub</a>
+    </div>
+    <div class="term">
+      <div class="bar"><i></i><i></i><i></i><span>~/src</span></div>
+<pre><code><span class="o">~/src/acme/server         main checkout (slot 1)    api on 3001</span>
+<span class="o">~/src/acme/web            main checkout (slot 1)    web on 4100, API_URL=http://localhost:3001</span>
+<span class="h">~/src/acme.wt/server-2</span>    <span class="o">slot 2, branch</span> <span class="k">12-login</span>   <span class="o">api on</span> <span class="v">3011</span>
+<span class="h">~/src/acme.wt/web-2</span>       <span class="o">slot 2, branch</span> <span class="k">12-login</span>   <span class="o">web on</span> <span class="v">4110</span><span class="o">, API_URL=</span><span class="v">http://localhost:3011</span> <span class="o">(linked)</span></code></pre>
+    </div>
+  </header>
+
+  <section id="features">
+    <h2>Parallel work without the collisions</h2>
+    <p class="lead">Two tickets, two Claude Code sessions, the same two repos: each slot runs its own servers on its own ports, and its web app talks to its own API.</p>
+    <div class="grid">
+      <div class="card"><h3><i class="dot" style="background: var(--accent)"></i>Slots that stay put</h3><p>A slot's path never changes: its IDE window, Unity Hub entry and build caches stay valid from one ticket to the next. The branch carries the ticket.</p></div>
+      <div class="card"><h3><i class="dot" style="background: var(--blue)"></i>Ports per slot</h3><p>Declare a service's port once; slot <em>n</em> adds <code>10 × (n − 1)</code>. A database gets its own name per slot too: <code>{database:DATABASE_URL}</code>.</p></div>
+      <div class="card"><h3><i class="dot" style="background: var(--teal)"></i>Repos linked by their env</h3><p><code>{url:server/api}</code> points at the sibling repo's checkout of the same ticket: <code>git-slot link</code> both ways, <code>.env.local</code> rewritten on each side.</p></div>
+      <div class="card"><h3><i class="dot" style="background: var(--yellow)"></i>Lands in one command</h3><p><code>git-slot done</code> merges the branch (fast-forward, or <code>--no-ff</code> with <code>#12: Merge branch</code>), pushes, deletes it and frees the slot, links reset.</p></div>
+      <div class="card"><h3><i class="dot" style="background: var(--orange)"></i>No tracker, any tracker</h3><p>Name the branch after your issue (<code>12-login</code>): git-slot reads the number for the merge message and the session name. Issues stay GitHub's, GitLab's or yours.</p></div>
+      <div class="card"><h3><i class="dot" style="background: var(--muted)"></i>Optional, always</h3><p>It only writes a marked block in a git-ignored <code>.env.local</code>: a clone without git-slot runs on its default ports, exactly the same.</p></div>
+    </div>
+  </section>
+
+  <section id="tour">
+    <h2>A quick tour</h2>
+    <p class="lead">A real run on a made-up workspace: an "acme" project of two repos, <code>server</code> (an API and a database) and <code>web</code>.</p>
+
+    <div class="feature">
+      <div class="text">
+        <h3>One slot per ticket</h3>
+        <ul>
+          <li><code>new &lt;branch&gt;</code> takes the main checkout when it is free, a slot with <code>--slot</code></li>
+          <li>A new slot copies the files git doesn't carry, runs its setup and writes its <code>.env.local</code></li>
+          <li>It ends with the window to open and the session's name</li>
+        </ul>
+      </div>
+      <div class="term">
+        <div class="bar"><i></i><i></i><i></i><span>~/src/acme/server</span></div>
+<pre><code><span class="p">$</span> <span class="c">pnpm git-slot new 12-login --new-slot</span>
+<span class="o">[git-slot] creating server-2 at ~/src/acme.wt/server-2</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">3011</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">WEB_URL</span>=<span class="v">http://localhost:4100</span>
+
+<span class="o">[git-slot]</span> server-2 is on <span class="k">12-login</span>
+  open:    code "~/src/acme.wt/server-2"   <span class="o">(then start the branch's Claude session there)</span>
+  /rename: server-2 #12 login</code></pre>
+      </div>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>The ticket's repos, linked</h3>
+        <ul>
+          <li><code>--link server-2</code>: the web slot calls the API slot, and back</li>
+          <li><code>--repos server=12-login,web=12-login</code> does both repos in one go from a workspace repo</li>
+          <li>A line written below the block overrides a key</li>
+        </ul>
+      </div>
+      <div class="term">
+        <div class="bar"><i></i><i></i><i></i><span>~/src/acme/web</span></div>
+<pre><code><span class="p">$</span> <span class="c">pnpm git-slot new 12-login --new-slot --link server-2</span>
+<span class="o">[git-slot] creating web-2 at ~/src/acme.wt/web-2</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">4110</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">API_URL</span>=<span class="v">http://localhost:3011</span>
+<span class="o">[git-slot] server-2 links: web-2</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">3011</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">WEB_URL</span>=<span class="v">http://localhost:4110</span>
+
+<span class="p">$</span> <span class="c">pnpm git-slot list</span>
+slot   branch    state  links     last session
+web-2  <span class="k">12-login</span>  clean  server-2
+
+<span class="p">$</span> <span class="c">cat ../acme.wt/web-2/.env.local</span>
+<span class="o"># local services: start (generated: override a key on a line below the block)</span>
+<span class="k">PORT</span>=<span class="v">4110</span>
+<span class="k">API_URL</span>=<span class="v">http://localhost:3011</span>
+<span class="o"># local services: end</span></code></pre>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Landed, and the slot is free</h3>
+        <ul>
+          <li>Merged from the slot itself, whatever the main checkout is on</li>
+          <li>A conflict leaves the slot on its branch, to rebase</li>
+          <li><code>free</code> parks a ticket instead: the branch is kept</li>
+        </ul>
+      </div>
+      <div class="term">
+        <div class="bar"><i></i><i></i><i></i><span>~/src/acme/web</span></div>
+<pre><code><span class="p">$</span> <span class="c">pnpm git-slot done web-2</span>
+<span class="o">[git-slot] merging 12-login into main (--ff-only)</span>
+<span class="o">[git-slot] server-2 links: none (main checkouts)</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">3011</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">WEB_URL</span>=<span class="v">http://localhost:4100</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">4110</span>
+<span class="o">[git-slot] .env.local:</span> <span class="k">API_URL</span>=<span class="v">http://localhost:3001</span>
+<span class="o">[git-slot]</span> 12-login merged and pushed, web-2 is free</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="install">
+      <h2>Install</h2>
+      <ol>
+        <li>Node 22+, pnpm and git. In each repo: <code>pnpm add -D github:lxtzfr/git-slot#v6.1.0</code>, with <code>"git-slot": "git-slot"</code> in <code>scripts</code> and the package allowed to build (<code>"pnpm": { "onlyBuiltDependencies": ["@lxtzfr/git-slot"] }</code>).</li>
+        <li>Declare the repo's services and the keys of its <code>.env.local</code> in its <code>package.json</code>:
+<pre><code>"localDev": {
+  "services": { "api": { "port": 3001, "run": "pnpm start:dev" } },
+  "env": { "PORT": "{port:api}", "WEB_URL": "{url:web/web}" },
+  "slot": { "setup": ["pnpm install"] }
+}</code></pre></li>
+        <li>Have your app load <code>.env.local</code> before <code>.env</code> (Vite does it already), then <code>pnpm git-slot new &lt;branch&gt; --new-slot</code>.</li>
+        <li>Claude Code: the package ships a <code>git-slot</code> skill (<code>skills/git-slot/SKILL.md</code>) to link into <code>.claude/skills/</code>.</li>
+      </ol>
+      <p style="color: var(--muted); margin: 0">Every command and the library (<code>resolveEnv</code>, <code>serviceHost</code>…) are in the <a href="https://github.com/lxtzfr/git-slot#readme">README</a>. <a href="https://porlocal.lxtz.fr">porlocal</a> builds on it to lease free ports and give each service a local name.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>git-slot · MIT license</span>
+    <a href="https://github.com/lxtzfr/git-slot">github.com/lxtzfr/git-slot</a>
+  </footer>
+</div>
+</body>
+</html>
