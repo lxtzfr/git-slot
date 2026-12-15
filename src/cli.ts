@@ -288,6 +288,8 @@ function cmdDone(opts: Opts): void {
   if (!branch) throw new SlotError(`${slot.name} has no branch: nothing to merge`)
   requireIdle(slot)
   const base = defaultBranch(main)
+  // The ticket number prefixes every commit of the branch (`<n>-<slug>`), the merge included; none: git's own subject.
+  const ticket = /^(\d+)-/.exec(branch)?.[1]
 
   // Merged in the slot, onto origin's tip, never in the main checkout: another session often holds it (another branch,
   // uncommitted work), and a conflict stays in the slot instead of leaving that checkout mid-merge
@@ -296,17 +298,26 @@ function cmdDone(opts: Opts): void {
   // One commit lands by fast-forward (no merge commit around a single change), several with a merge commit grouping them.
   const single = git(slot.path, 'rev-list', '--count', `origin/${base}..${branch}`) === '1'
   log(`merging ${branch} into ${base} (${single ? '--ff-only' : '--no-ff'})`)
-  // The ticket number prefixes every commit of the branch (`<n>-<slug>`), the merge included; none: git's own subject.
-  const ticket = /^(\d+)-/.exec(branch)?.[1]
+  // What lands carries `Closes #<n>`: without it the tracker leaves the ticket open once merged.
+  const closes = ticket ? `Closes #${ticket}` : null
+  let amended = false
   try {
-    if (single) git(slot.path, 'merge', '--ff-only', branch)
-    else git(slot.path, 'merge', '--no-ff', branch, '-m', `${ticket ? `#${ticket}: ` : ''}Merge branch '${branch}'`)
+    if (single) {
+      git(slot.path, 'merge', '--ff-only', branch)
+      const message = git(slot.path, 'log', '-1', '--format=%B')
+      if (closes && !new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #${ticket}\\b`, 'i').test(message)) {
+        log(`adding "${closes}" to the last commit of ${branch}`)
+        git(slot.path, 'commit', '--amend', '--quiet', '-m', `${message.trimEnd()}\n\n${closes}`)
+        amended = true
+      }
+    } else git(slot.path, 'merge', '--no-ff', branch, '-m', `${ticket ? `#${ticket}: ` : ''}Merge branch '${branch}'`, ...(closes ? ['-m', closes] : []))
     git(slot.path, 'push', '--quiet', 'origin', `HEAD:${base}`)
   } catch (err) {
     backToBranch(slot.path, branch)
     throw new SlotError(`${branch} not merged (${(err as Error).message}): rebase it on origin/${base} in ${slot.name}, then git-slot done again`)
   }
-  git(slot.path, 'branch', '-d', branch)
+  // The amended commit replaced the branch's own, so `-d` would see the branch as unmerged.
+  git(slot.path, 'branch', amended ? '-D' : '-d', branch)
   if (git(main, 'ls-remote', '--heads', 'origin', branch)) git(main, 'push', '--quiet', 'origin', '--delete', branch)
   updateMain(main, base)
   releaseSlot(main, slot)

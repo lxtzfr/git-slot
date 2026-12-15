@@ -50,7 +50,7 @@ version: link it into `.claude/skills/` or `~/.claude/skills/` (my-stack does it
 | `git-slot env` | Rewrites this checkout's `.env.local` block (after a port or link change) |
 | `git-slot link [<repo>-<n> \| <repo>]...` | Shows or changes this checkout's links (`<repo>` alone: back to its main checkout) |
 | `git-slot free <slot>` | Parks the ticket: the slot goes back to the default branch, the branch is kept |
-| `git-slot done <slot>` | Lands the branch (one commit: fast-forward; several: `--no-ff`, message `#<n>: Merge branch '<branch>'`) into the default branch from the slot itself (whatever the main checkout is on; a conflict or a branch behind leaves the slot on its branch, to rebase), pushes, deletes it, frees the slot; the main checkout is fast-forwarded only when it is on the default branch |
+| `git-slot done <slot>` | Lands the branch (one commit: fast-forward; several: `--no-ff`, message `#<n>: Merge branch '<branch>'`; what lands carries `Closes #<n>`, so the ticket closes) into the default branch from the slot itself (whatever the main checkout is on; a conflict or a branch behind leaves the slot on its branch, to rebase), pushes, deletes it, frees the slot; the main checkout is fast-forwarded only when it is on the default branch |
 | `git-slot remove <slot> [--force]` | Removes the worktree |
 | `git-slot register [<dir>...]` / `git-slot projects` | Adds a repo to the user's map of projects (`~/.git-slot/projects.json`, every command does it by itself) / lists them |
 

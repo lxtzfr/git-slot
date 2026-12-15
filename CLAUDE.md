@@ -28,6 +28,6 @@ block. A CLI (`git-slot`, `wt` before v5) and the typed library other tools buil
   acts logs `[git-slot] ...` lines (`applyEnv` takes a `log`); the CLI turns a `SlotError` into its message and exit 1.
 - No tracker: git-slot places branches, never creates or reads an issue (GitHub, GitLab, none: the caller's job).
 - Paths go through `normalize()` (realpath, `/`): git prints `C:/...`, a cwd may be a Windows 8.3 short one.
-- Commits start with `#<n>: `, one branch per issue (`<n>-<slug>`), landed with `git-slot done`'s rule (one commit: fast-forward, several: `--no-ff`). No Claude attribution
+- Commits start with `#<n>: `, one branch per issue (`<n>-<slug>`), landed with `git-slot done`'s rule (one commit: fast-forward, several: `--no-ff`; `Closes #<n>` in what lands). No Claude attribution
   anywhere (no trailer, no session link). LF only.
 - Release: bump `version`, tag `v<version>`, push the tag (consumers install `github:lxtzfr/git-slot#v<version>`).

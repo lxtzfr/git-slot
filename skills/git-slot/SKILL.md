@@ -29,7 +29,8 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
 - `list`: slots, branch, clean or dirty, links, last session.
 - `free <slot>`: back to the default branch, the branch kept (`new <branch> --slot` takes it back).
 - `done <slot>`: lands the branch into the default branch from the slot itself (one commit: fast-forward; several:
-  `--no-ff`), pushes, deletes the branch, frees the slot. A conflict or a branch behind leaves the slot on its branch:
+  `--no-ff`), with `Closes #<n>` in what lands (the merge commit, or added to the single commit) for a `<n>-<slug>`
+  branch, pushes, deletes the branch, frees the slot. A conflict or a branch behind leaves the slot on its branch:
   rebase it on `origin/<default>` there, never merge the default branch into it, then `done` again.
 - `env`: rewrites this checkout's `.env.local` block (after a port, `localDev.env` or link change), then restart its
   services. `link [<repo>-<n> | <repo>]`: shows or changes which checkout of a sibling repo this one talks to.
