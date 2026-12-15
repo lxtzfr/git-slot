@@ -1,9 +1,9 @@
-# git-slot
+# Git Slot
 
 Worktree slots for multi-repo development: work on several tickets in parallel, each in its own long-lived
 git worktree with its own ports, and point the repos of a ticket at each other through `.env.local`.
 
-**[git-slot.lxtz.fr](https://git-slot.lxtz.fr)**: a tour of a real run.
+**[gitslot.lxtz.fr](https://gitslot.lxtz.fr)**: a tour of a real run.
 
 ```
 C:/src/acme/server         main checkout (slot 1)    api on 3001
