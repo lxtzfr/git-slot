@@ -23,14 +23,15 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
   checkout.
 - `new <branch>` takes the main checkout when it is free (default branch, clean, Unity closed); `--slot` takes a free
   slot instead and sets it up, `--new-slot` creates one when none is free (disk, a database, an IDE entry: only when
-  the user agreed). It prints the session name and, for a slot, the folder to open.
+  the user agreed). A new branch starts from the local default branch when it is ahead of origin's (commits landed,
+  not pushed yet), else from origin's. It prints the session name and, for a slot, the folder to open.
 - `new --repos server=22-login,web=13-login` (from a workspace repo holding the repos): one checkout per repo, linked
   both ways; every repo is checked before any moves. From a single repo: `new <branch> --slot --link server-2`.
 - `list`: slots, branch, clean or dirty, links, last session.
 - `free <slot>`: back to the default branch, the branch kept (`new <branch> --slot` takes it back).
 - `done <slot>`: lands the branch into the default branch from the slot itself (one commit: fast-forward; several:
   `--no-ff`), with `Closes #<n>` in what lands (the merge commit, or added to the single commit) for a `<n>-<slug>`
-  branch, pushes, deletes the branch, frees the slot. A conflict or a branch behind leaves the slot on its branch:
+  branch, pushes (with the local default branch's unpushed commits the branch started from), deletes the branch, frees the slot. A conflict or a branch behind leaves the slot on its branch:
   rebase it on `origin/<default>` there, never merge the default branch into it, then `done` again.
 - `env`: rewrites this checkout's `.env.local` block (after a port, `localDev.env` or link change), then restart its
   services. `link [<repo>-<n> | <repo>]`: shows or changes which checkout of a sibling repo this one talks to.

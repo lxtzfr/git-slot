@@ -40,7 +40,7 @@ version: link it into `.claude/skills/` or `~/.claude/skills/` (my-stack does it
 
 | Command | Does |
 |---------|------|
-| `git-slot new <branch>` | Puts the branch on the main checkout when it is free (default branch, clean, Unity closed): the existing branch (local or pushed), else a new one from the default branch; busy, it stops and asks for `--slot` / `--new-slot`. git-slot knows no tracker: name the branch after your ticket (`22-login`), it reads `<n>-<slug>` for the merge message and the session name |
+| `git-slot new <branch>` | Puts the branch on the main checkout when it is free (default branch, clean, Unity closed): the existing branch (local or pushed), else a new one from the default branch (the local one when it is ahead of origin's: commits landed, not pushed yet); busy, it stops and asks for `--slot` / `--new-slot`. git-slot knows no tracker: name the branch after your ticket (`22-login`), it reads `<n>-<slug>` for the merge message and the session name |
 | `git-slot new ... --slot` | Takes the first free slot instead of the main checkout, and sets it up |
 | `git-slot new ... --new-slot` | Same, creating a slot when none is free (never implicit: a slot costs disk and setup) |
 | `git-slot new ... --link server-2` | Links the branch's checkout to another repo's slot, both ways |

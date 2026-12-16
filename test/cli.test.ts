@@ -83,10 +83,13 @@ describe('git-slot', () => {
     expect(sh(server2, 'git', 'branch', '--list', '5-x')).toContain('5-x')
   })
 
-  it('reuses a free slot for the next ticket', () => {
+  it('reuses a free slot for the next ticket, started from the local default branch when it is ahead', () => {
+    sh(server, 'git', 'commit', '--quiet', '--allow-empty', '-m', 'landed, not pushed')
     const r = gitSlot(server, 'new', '6-y', '--slot')
     expect(r.status, r.out).toBe(0)
     expect(r.out).toContain('reusing server-2')
+    expect(r.out).toContain('starting from the local main: 1 commit(s) not pushed yet')
+    expect(sh(server2, 'git', 'log', '-1', '--format=%s', '6-y')).toBe('landed, not pushed')
   })
 
   it('merges a done ticket with a merge commit and frees its slot', () => {
@@ -176,5 +179,6 @@ describe('git-slot', () => {
     expect(r.status, r.out).toBe(0)
     expect(sh(other.main('a'), 'git', 'branch', '--show-current')).toBe('1-x')
     expect(sh(other.main('b'), 'git', 'branch', '--show-current')).toBe('2-x')
-  })
+    // Two repos placed twice: dozens of git processes, past vitest's 5 s on Windows
+  }, 20_000)
 })

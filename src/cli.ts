@@ -80,7 +80,22 @@ const describeLinks = (links: Links) =>
 function checkoutBranch(path: string, branch: string, base: string): void {
   if (git(path, 'branch', '--list', branch)) git(path, 'switch', branch)
   else if (git(path, 'ls-remote', '--heads', 'origin', branch)) git(path, 'switch', '-c', branch, '--track', `origin/${branch}`)
-  else git(path, 'switch', '-c', branch, `origin/${base}`)
+  else git(path, 'switch', '-c', branch, startPoint(path, base))
+}
+
+// The local default branch when it is ahead of origin's: a branch from origin's tip missed the commits landed but not
+// pushed yet (the next change to the same files then had to be rebased by hand). Behind or diverged: origin's.
+function startPoint(path: string, base: string): string {
+  const remote = `origin/${base}`
+  let behind: number, ahead: number
+  try {
+    ;[behind, ahead] = git(path, 'rev-list', '--left-right', '--count', `${remote}...${base}`).split(/\s+/).map(Number) as [number, number]
+  } catch {
+    return remote // no local default branch
+  }
+  if (!ahead || behind) return remote
+  log(`starting from the local ${base}: ${ahead} commit(s) not pushed yet`)
+  return base
 }
 
 /** Where a branch goes: the main checkout when it is free, else a slot, only when asked (`--slot` / `--new-slot`). */
@@ -296,7 +311,11 @@ function cmdDone(opts: Opts): void {
   git(slot.path, 'fetch', '--quiet', 'origin')
   git(slot.path, 'switch', '--quiet', '--detach', `origin/${base}`)
   // One commit lands by fast-forward (no merge commit around a single change), several with a merge commit grouping them.
-  const single = git(slot.path, 'rev-list', '--count', `origin/${base}..${branch}`) === '1'
+  // The branch's own commits: one started from a local base ahead of origin carries its unpushed commits, pushed too
+  const own = ['rev-list', '--count', branch, '--not', `origin/${base}`, ...(git(slot.path, 'branch', '--list', base) ? [base] : [])]
+  const single = git(slot.path, ...own) === '1'
+  const carried = Number(git(slot.path, 'rev-list', '--count', `origin/${base}..${branch}`)) - Number(git(slot.path, ...own))
+  if (carried) log(`${branch} also carries ${carried} commit(s) of the local ${base} not pushed yet: pushed with it`)
   log(`merging ${branch} into ${base} (${single ? '--ff-only' : '--no-ff'})`)
   // What lands carries `Closes #<n>`: without it the tracker leaves the ticket open once merged.
   const closes = ticket ? `Closes #${ticket}` : null
