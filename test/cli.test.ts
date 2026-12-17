@@ -182,6 +182,13 @@ describe('git-slot', () => {
     // Two repos placed twice: dozens of git processes, past vitest's 5 s on Windows
   }, 20_000)
 
+  it('finds the repos beside the workspace repo too', () => {
+    const other = workspace({ workspace: {}, a: {}, b: {} })
+    const r = gitSlot(other.main('workspace'), 'new', '--repos', 'a=1-x,b=2-x')
+    expect(r.status, r.out).toBe(0)
+    expect(sh(other.main('b'), 'git', 'branch', '--show-current')).toBe('2-x')
+  }, 20_000)
+
   it('renumbers the slots of git-slot < 7 once, each keeping its ports, and acts on nothing before', () => {
     const old = workspace({
       api: { services: { api: { port: 3001 } }, env: { PORT: '{port:api}', APP_URL: '{url:app/app}' } },

@@ -146,16 +146,22 @@ function requireBranch(branch: string | undefined, usage: string): string {
 }
 
 /**
- * From the workspace repo (the repos are its sub-folders): each repo's own `git-slot new` (its setup, its checkout), each
+ * From the workspace repo (the repos beside it, or its sub-folders): each repo's own `git-slot new` (its setup, its checkout), each
  * linked to the previous ones (links go both ways). `server=22-x,web=13-x`: a branch per repo (each tracker numbers
  * its own); a bare repo takes the branch given as the argument.
  */
+// Sub-folder first (repos kept inside the workspace repo), else the sibling (`<parent>/workspace`, `<parent>/server`).
+function workspaceRepo(main: string, repo: string): string {
+  const inside = normalize(join(main, repo))
+  return existsSync(join(inside, '.git')) ? inside : repoMain(main, repo)
+}
+
 function cmdNewAcross(opts: Opts): void {
   const main = requireMain()
   const usage = 'usage: git-slot new [<branch>] --repos <repo>[=<branch>],<repo>[=<branch>][,..]   (run from the workspace repo)'
   const parts = str(opts.repos)!.split(',').map((r) => r.trim()).filter(Boolean).map((entry) => {
     const [repo, own] = entry.split('=') as [string, string | undefined]
-    return { repo, path: normalize(join(main, repo)), branch: requireBranch(own ?? opts._[0], usage) }
+    return { repo, path: workspaceRepo(main, repo), branch: requireBranch(own ?? opts._[0], usage) }
   })
   if (parts.length < 2) throw new SlotError(usage)
   for (const part of parts) if (!existsSync(join(part.path, '.git'))) throw new SlotError(`${part.repo}: no git repo at ${part.path}`)

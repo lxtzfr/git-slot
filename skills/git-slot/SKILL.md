@@ -25,7 +25,7 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
   slot instead and sets it up, `--new-slot` creates one when none is free (disk, a database, an IDE entry: only when
   the user agreed). A new branch starts from the local default branch when it is ahead of origin's (commits landed,
   not pushed yet), else from origin's. It prints the session name and, for a slot, the folder to open.
-- `new --repos server=22-login,web=13-login` (from a workspace repo holding the repos): one checkout per repo, linked
+- `new --repos server=22-login,web=13-login` (from a workspace repo, the repos beside it or inside it): one checkout per repo, linked
   both ways; every repo is checked before any moves. From a single repo: `new <branch> --slot --link server-1`.
 - `list`: slots, branch, clean or dirty, links, last session.
 - `free <slot>`: back to the default branch, the branch kept (`new <branch> --slot` takes it back).

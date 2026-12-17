@@ -44,7 +44,7 @@ version: link it into `.claude/skills/` or `~/.claude/skills/` (my-stack does it
 | `git-slot new ... --slot` | Takes the first free slot instead of the main checkout, and sets it up |
 | `git-slot new ... --new-slot` | Same, creating a slot when none is free (never implicit: a slot costs disk and setup) |
 | `git-slot new ... --link server-1` | Links the branch's checkout to another repo's slot, both ways |
-| `git-slot new --repos server=22-login,web=13-login` | From a workspace repo holding the repos: one checkout per repo, its own branch (`git-slot new <branch> --repos server,web`: the same in each), all linked; every repo is checked before any moves |
+| `git-slot new --repos server=22-login,web=13-login` | From a workspace repo, the repos beside it or inside it: one checkout per repo, its own branch (`git-slot new <branch> --repos server,web`: the same in each), all linked; every repo is checked before any moves |
 | `git-slot list` | Slots, branch, clean / dirty, links, last session |
 | `git-slot setup <slot>` | Copies the missing env files again, rewrites `.env.local`, runs the setup commands |
 | `git-slot env` | Rewrites this checkout's `.env.local` block (after a port or link change) |
