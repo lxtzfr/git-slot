@@ -207,6 +207,14 @@ describe('git-slot', () => {
     expect(sh(other.main('b'), 'git', 'branch', '--show-current')).toBe('2-x')
   }, 20_000)
 
+  it('takes a repo given as a path from the workspace repo, named after its folder', () => {
+    const other = workspace({ workspace: {}, a: {}, b: {} })
+    const r = gitSlot(other.main('workspace'), 'new', '--repos', '../a=1-x,../b=2-x')
+    expect(r.status, r.out).toBe(0)
+    expect(sh(other.main('b'), 'git', 'branch', '--show-current')).toBe('2-x')
+    expect(readMarker(other.main('b'))).toMatchObject({ branch: '2-x' })
+  }, 20_000)
+
   it('renumbers the slots of git-slot < 7 once, each keeping its ports, and acts on nothing before', () => {
     const old = workspace({
       api: { services: { api: { port: 3001 } }, env: { PORT: '{port:api}', APP_URL: '{url:app/app}' } },

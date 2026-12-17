@@ -3,7 +3,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkoutName, currentCheckout, type Checkout } from './checkout.js'
 import { markerVersion, readMarker, writeMarker, type Links } from './marker.js'
@@ -152,17 +152,22 @@ function requireBranch(branch: string | undefined, usage: string): string {
  * its own); a bare repo takes the branch given as the argument.
  */
 // Sub-folder first (repos kept inside the workspace repo), else the sibling (`<parent>/workspace`, `<parent>/server`).
-function workspaceRepo(main: string, repo: string): string {
-  const inside = normalize(join(main, repo))
-  return existsSync(join(inside, '.git')) ? inside : repoMain(main, repo)
+// A path (`../server`, the workaround before v7.1) resolves from the workspace repo: its folder names the repo.
+function workspaceRepo(main: string, entry: string): { repo: string; path: string } {
+  if (/[\\/]/.test(entry)) {
+    const path = normalize(resolve(main, entry))
+    return { repo: basename(path), path }
+  }
+  const inside = normalize(join(main, entry))
+  return { repo: entry, path: existsSync(join(inside, '.git')) ? inside : repoMain(main, entry) }
 }
 
 function cmdNewAcross(opts: Opts): void {
   const main = requireMain()
   const usage = 'usage: git-slot new [<branch>] --repos <repo>[=<branch>],<repo>[=<branch>][,..]   (run from the workspace repo)'
   const parts = str(opts.repos)!.split(',').map((r) => r.trim()).filter(Boolean).map((entry) => {
-    const [repo, own] = entry.split('=') as [string, string | undefined]
-    return { repo, path: workspaceRepo(main, repo), branch: requireBranch(own ?? opts._[0], usage) }
+    const [name, own] = entry.split('=') as [string, string | undefined]
+    return { ...workspaceRepo(main, name), branch: requireBranch(own ?? opts._[0], usage) }
   })
   if (parts.length < 2) throw new SlotError(usage)
   for (const part of parts) if (!existsSync(join(part.path, '.git'))) throw new SlotError(`${part.repo}: no git repo at ${part.path}`)
