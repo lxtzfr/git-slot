@@ -18,6 +18,7 @@ const USAGE = `usage:
   git-slot new <branch> [--slot | --new-slot] [--link <checkout>,..]
   git-slot new [<branch>] --repos <repo>[=<branch>],<repo>[=<branch>][,..] [--slot | --new-slot]   (from the workspace repo: one checkout per repo, linked)
     the main checkout takes the branch when free (default branch, clean, Unity closed); --slot: a free slot, --new-slot: create one
+  git-slot new --new-slot   (no branch: creates a free slot, set up, for a ticket picked later)
   git-slot list | git-slot setup <slot> | git-slot done <slot> | git-slot free <slot> | git-slot remove <slot> [--force]
   git-slot env | git-slot link [<repo>-<n> | <repo>]...   (the checkout it runs in)
   git-slot renumber   (once, from the main checkout: slots numbered before v7, <repo>-2 first, become <repo>-1...)
@@ -185,13 +186,37 @@ function cmdNewAcross(opts: Opts): void {
   log(`${checkouts.join(', ')} linked to each other; one session per checkout (its /rename above)`)
 }
 
+/** The next slot number's worktree, detached on origin's default branch (fetched by the caller). */
+function createSlot(main: string, base: string): Slot {
+  const n = Math.max(MAIN, ...listSlots(main).map((s) => s.n)) + 1
+  const path = slotPath(main, n)
+  const slot = { n, name: basename(path), path, branch: null }
+  log(`creating ${slot.name} at ${slot.path}`)
+  git(main, 'worktree', 'add', '--detach', slot.path, `origin/${base}`)
+  return slot
+}
+
+/** `new --new-slot` without a branch: a slot ready ahead of its ticket (a Unity Library copy takes long), free as after `free`. */
+function cmdNewFree(): void {
+  const main = requireMain()
+  git(main, 'fetch', '--quiet', 'origin')
+  const slot = createSlot(main, defaultBranch(main))
+  writeMarker(slot.path, {})
+  const checkout = asCheckout(main, slot, {})
+  setupSlot(checkout)
+  console.log('')
+  log(`${slot.name} is free: \`git-slot new <branch> --slot\` puts a ticket in it`)
+  console.log(`  open:    code "${slot.path}"`)
+  if (existsSync(join(slot.path, 'Assets'))) console.log(`  Unity:   add "${slot.path}" to Unity Hub once (its path never changes)`)
+}
+
 function cmdNew(opts: Opts): void {
   if (opts.repos) return cmdNewAcross(opts)
+  if (!opts._[0] && opts['new-slot'] && !opts.link) return cmdNewFree()
   const main = requireMain()
-  const branch = requireBranch(opts._[0], 'usage: git-slot new <branch> [--slot | --new-slot] [--link <checkout>,..]')
+  const branch = requireBranch(opts._[0], 'usage: git-slot new <branch> [--slot | --new-slot] [--link <checkout>,..], or git-slot new --new-slot (a free slot, no branch)')
   const base = defaultBranch(main)
   git(main, 'fetch', '--quiet', 'origin')
-  const slots = listSlots(main)
   const taken = listWorktrees(main).find((w) => w.branch === branch)
   if (taken) throw new SlotError(`${branch} is already in ${taken.name}`)
   const target = pickTarget(main, opts)
@@ -206,13 +231,8 @@ function cmdNew(opts: Opts): void {
     applyEnv(checkout)
   } else {
     let slot: Slot
-    if (target.kind === 'new') {
-      const n = Math.max(MAIN, ...slots.map((s) => s.n)) + 1
-      const path = slotPath(main, n)
-      slot = { n, name: basename(path), path, branch: null }
-      log(`creating ${slot.name} at ${slot.path}`)
-      git(main, 'worktree', 'add', '--detach', slot.path, `origin/${base}`)
-    } else {
+    if (target.kind === 'new') slot = createSlot(main, base)
+    else {
       slot = target.slot
       log(`reusing ${slot.name}`)
     }

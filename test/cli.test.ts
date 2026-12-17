@@ -157,6 +157,24 @@ describe('git-slot', () => {
     expect(existsSync(web1)).toBe(false)
   })
 
+  it('creates a free slot with no branch, for a ticket picked later', () => {
+    expect(gitSlot(web, 'new').out).toContain('usage: git-slot new <branch>')
+    expect(gitSlot(web, 'new', '--slot').out).toContain('usage: git-slot new <branch>')
+    const r = gitSlot(web, 'new', '--new-slot')
+    expect(r.status, r.out).toBe(0)
+    expect(r.out).toContain('web-1 is free')
+    expect(sh(web1, 'git', 'branch', '--show-current')).toBe('')
+    expect(sh(web1, 'git', 'rev-parse', 'HEAD')).toBe(sh(web, 'git', 'rev-parse', 'origin/main'))
+    expect(readMarker(web1)).toMatchObject({ version: 3, branch: null, links: {} })
+    expect(readBlock(web1)).toEqual({ PORT: '4110', API_URL: 'http://localhost:3001' })
+    expect(gitSlot(web, 'list').out).toMatch(/web-1\s+\(free\)\s+clean/)
+    expect(gitSlot(web1, 'new', '--new-slot').out).toContain('run it from the main checkout')
+
+    const next = gitSlot(web, 'new', '8-w', '--slot')
+    expect(next.status, next.out).toBe(0)
+    expect(next.out).toContain('reusing web-1')
+  })
+
   it('registers its repo by itself, and by hand', () => {
     expect(gitSlot(web, 'projects').out).toContain(web)
     const other = workspace({ api: {} }).main('api')
