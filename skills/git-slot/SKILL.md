@@ -36,8 +36,9 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
 - `env`: rewrites this checkout's `.env.local` block (after a port, `localDev.env` or link change), then restart its
   services. `link [<repo>-<n> | <repo>]`: shows or changes which checkout of a sibling repo this one talks to.
 - `renumber` (from the main checkout, once per repo after the move to v7: slots numbered from 2 before): moves
-  `<repo>-<n>` to `<repo>-<n-1>`, ports kept, links shifted; every other command refuses until it ran. Close Unity and
-  the slots' dev servers first; then reopen each moved folder in its IDE / Unity Hub, `setup <slot>` for its database.
+  `<repo>-<n>` to `<repo>-<n-1>`, ports kept, links shifted, each set up again (node_modules, its `_<n>` database);
+  every other command refuses until it ran. Close Unity and the slots' dev servers first; then reopen each moved
+  folder in its IDE / Unity Hub.
 - `setup <slot>`: copies the missing env files again, rewrites `.env.local`, runs the setup commands.
 - Unity: close the slot's Editor before `new` / `free` / `done` switch its branch (`free` and `done` refuse while it
   is open).

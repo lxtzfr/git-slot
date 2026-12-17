@@ -2,13 +2,12 @@
 // One slot (a long-lived worktree) per ticket worked in parallel; run from the main checkout (list, env, link: anywhere).
 
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkoutName, currentCheckout, type Checkout } from './checkout.js'
 import { markerVersion, readMarker, writeMarker, type Links } from './marker.js'
 import { isSlotNumber, MAIN, normalize, repoMain, slotPath } from './paths.js'
-import { projectConfig } from './config.js'
 import { listProjects, registerProject, registryFile } from './registry.js'
 import { git, log, SlotError } from './run.js'
 import { applyEnv } from './services.js'
@@ -402,7 +401,8 @@ function cmdRemove(opts: Opts): void {
 
 /**
  * Once per repo after the move to v7 (the main checkout became 0): `<repo>-<n>` moves to `<repo>-<n-1>`, lowest first,
- * so each keeps its ports (10 * (n - 1) then, 10 * n now). Its database becomes `_<n-1>`: the old one is left as is.
+ * so each keeps its ports (10 * (n - 1) then, 10 * n now), then is set up again: its database becomes `_<n-1>` (the
+ * old one is left as is).
  */
 function cmdRenumber(): void {
   const main = requireMain()
@@ -423,10 +423,16 @@ function cmdRenumber(): void {
       throw new SlotError(`${slot.name} not moved (${(err as Error).message}): stop what runs in it (dev servers, IDE terminals), then renumber again`)
     }
     writeMarker(path, marker)
+    // node_modules holds absolute paths: pnpm wants to purge it after a move and, without a TTY, aborts the setup instead.
+    if (existsSync(join(path, 'node_modules'))) {
+      log(`${basename(path)}: removing node_modules (stale after the move, reinstalled by the setup)`)
+      rmSync(join(path, 'node_modules'), { recursive: true, force: true })
+    }
     moved.push({ path, main, repo: basename(main), n, name: basename(path), links: marker.links })
   }
   if (mainOld) writeMarker(main, readMarker(main))
-  for (const checkout of [currentCheckout(main), ...moved]) applyEnv(checkout)
+  applyEnv(currentCheckout(main))
+  for (const checkout of moved) setupSlot(checkout)
   // The other end of a link: its `.env.local` names this repo's checkouts (`{dir:...}`), rewritten once its own repo is renumbered.
   for (const repo of new Set(moved.flatMap((c) => Object.keys(c.links)))) {
     const other = repoMain(main, repo)
@@ -436,7 +442,6 @@ function cmdRenumber(): void {
   for (const c of moved) {
     console.log(`  ${c.name}: ${c.path}  (reopen it in the IDE${existsSync(join(c.path, 'Assets')) ? ', re-add it to Unity Hub' : ''})`)
   }
-  if (moved.length && JSON.stringify(projectConfig(main).env ?? {}).includes('{database:')) log('slot databases are now `_<n>` of the new number: `git-slot setup <slot>` creates them, the old ones are left as is')
 }
 
 function cmdRegister(opts: Opts): void {

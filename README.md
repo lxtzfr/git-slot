@@ -52,7 +52,7 @@ version: link it into `.claude/skills/` or `~/.claude/skills/` (my-stack does it
 | `git-slot free <slot>` | Parks the ticket: the slot goes back to the default branch, the branch is kept |
 | `git-slot done <slot>` | Lands the branch (one commit: fast-forward; several: `--no-ff`, message `#<n>: Merge branch '<branch>'`; what lands carries `Closes #<n>`, so the ticket closes) into the default branch from the slot itself (whatever the main checkout is on; a conflict or a branch behind leaves the slot on its branch, to rebase), pushes, deletes it, frees the slot; the main checkout is fast-forwarded only when it is on the default branch |
 | `git-slot remove <slot> [--force]` | Removes the worktree |
-| `git-slot renumber` | Once per repo after upgrading to v7 (the main checkout became slot 0): moves `<repo>-2` to `<repo>-1` and so on, each keeping its ports; links follow, slot databases become `_<n>` of the new number (`git-slot setup <slot>` creates them). Every other command refuses until it ran |
+| `git-slot renumber` | Once per repo after upgrading to v7 (the main checkout became slot 0): moves `<repo>-2` to `<repo>-1` and so on, each keeping its ports; links follow, then each moved slot is set up again (node_modules reinstalled, its database `_<n>` of the new number created; the old one is left as is). Every other command refuses until it ran |
 | `git-slot register [<dir>...]` / `git-slot projects` | Adds a repo to the user's map of projects (`~/.git-slot/projects.json`, every command does it by itself) / lists them |
 
 Slot commands run from the main checkout; `list`, `env` and `link` from any checkout.
