@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { markerPath, readBlock, readMarker, slotPath } from '../src/index.js'
+import { markerPath, normalize, readBlock, readMarker, resolveCheckout, siblingDeps, slotPath } from '../src/index.js'
+import { installDirs } from '../src/setup.js'
 import { gitSlot, sh, workspace } from './helpers.js'
 
 // A ticket over 2 repos: web reads the server's URL, the server the web's.
@@ -214,6 +215,55 @@ describe('git-slot', () => {
     expect(sh(other.main('b'), 'git', 'branch', '--show-current')).toBe('2-x')
     expect(readMarker(other.main('b'))).toMatchObject({ branch: '2-x' })
   }, 20_000)
+
+  it("points pnpm link: deps into a sibling repo at the linked checkout, and installs each pnpm project", () => {
+    const deps = workspace({ robot: {}, server: {} })
+    const robot = deps.main('robot')
+    const server = deps.main('server')
+    const commit = (main: string, files: Record<string, string>) => {
+      for (const [file, content] of Object.entries(files)) {
+        mkdirSync(dirname(join(main, file)), { recursive: true })
+        writeFileSync(join(main, file), content)
+      }
+      sh(main, 'git', 'add', '.')
+      sh(main, 'git', 'commit', '--quiet', '-m', 'files')
+      sh(main, 'git', 'push', '--quiet')
+    }
+    commit(robot, { 'lib/package.json': '{ "name": "robot-lib" }\n' })
+    const pkg = JSON.parse(readFileSync(join(server, 'package.json'), 'utf-8'))
+    commit(server, {
+      'package.json': JSON.stringify({ ...pkg, dependencies: { 'robot-lib': 'link:../robot/lib', 'server-lib': 'link:./lib' } }),
+      'lib/package.json': JSON.stringify({ name: 'server-lib', devDependencies: { '@x/robot-lib': 'link:../../robot/lib' } }),
+      'lib/pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
+    })
+    expect(installDirs(server)).toEqual(['', 'lib'])
+
+    expect(gitSlot(robot, 'new', '1-x', '--new-slot').status).toBe(0)
+    const r = gitSlot(server, 'new', '1-x', '--new-slot', '--link', 'robot-1')
+    expect(r.status, r.out).toBe(0)
+    const server1 = slotPath(server, 1)
+    const robotLib1 = slotPath(robot, 1) + '/lib'
+    expect(siblingDeps(resolveCheckout(server1)).map((d) => [d.dir, d.name, d.target])).toEqual([
+      ['', 'robot-lib', robotLib1],
+      ['lib', '@x/robot-lib', robotLib1],
+    ])
+
+    // What pnpm leaves in a slot: links resolved from its folder, into `<parent>.wt/robot/lib` (missing).
+    mkdirSync(join(server1, 'node_modules'))
+    mkdirSync(join(server1, 'lib', 'node_modules', '@x'), { recursive: true })
+    symlinkSync(join(dirname(server1), 'robot', 'lib'), join(server1, 'node_modules', 'robot-lib'), 'junction')
+    const env = gitSlot(server1, 'env')
+    expect(env.status, env.out).toBe(0)
+    expect(normalize(join(server1, 'node_modules', 'robot-lib'))).toBe(robotLib1)
+    expect(normalize(join(server1, 'lib', 'node_modules', '@x', 'robot-lib'))).toBe(robotLib1)
+    expect(existsSync(join(server1, 'node_modules', 'server-lib'))).toBe(false)
+    expect(gitSlot(server1, 'env').out).not.toContain('robot-lib ->')
+
+    expect(gitSlot(server1, 'link', 'robot').status).toBe(0)
+    expect(normalize(join(server1, 'node_modules', 'robot-lib'))).toBe(normalize(join(robot, 'lib')))
+    expect(gitSlot(server1, 'link', 'robot-1').status).toBe(0)
+    expect(normalize(join(server1, 'lib', 'node_modules', '@x', 'robot-lib'))).toBe(robotLib1)
+  }, 30_000)
 
   it('renumbers the slots of git-slot < 7 once, each keeping its ports, and acts on nothing before', () => {
     const old = workspace({

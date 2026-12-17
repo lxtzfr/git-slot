@@ -18,7 +18,7 @@ block. A CLI (`git-slot`, `wt` before v5) and the typed library other tools buil
   library's public surface, nothing else is API.
 - `paths.ts` (slot layout), `slots.ts` (git worktrees), `checkout.ts` (the checkout a cwd is in), `marker.ts` (the
   slot's `git-slot.json` in its git dir, `my-stack-wt.json` before v5), `config.ts` (package.json `localDev`, formerly `myStack`), `services.ts` (ports, links,
-  `resolveEnv`), `hosts.ts` (services' local host names), `envLocal.ts` (the `.env.local` block), `setup.ts`, `registry.ts` (the user's map of projects, written by every command).
+  `resolveEnv`), `hosts.ts` (services' local host names), `envLocal.ts` (the `.env.local` block), `setup.ts`, `linkDeps.ts` (pnpm `link:` deps into a sibling repo, pointed at the linked checkout), `registry.ts` (the user's map of projects, written by every command).
 
 ## Rules
 

@@ -48,7 +48,7 @@ version: link it into `.claude/skills/` or `~/.claude/skills/` (my-stack does it
 | `git-slot new --repos server=22-login,web=13-login` | From a workspace repo, the repos beside it or inside it (a name, or a path from it: `../server`): one checkout per repo, its own branch (`git-slot new <branch> --repos server,web`: the same in each), all linked; every repo is checked before any moves |
 | `git-slot list` | Slots, branch, clean / dirty, links, last session |
 | `git-slot setup <slot>` | Copies the missing env files again, rewrites `.env.local`, runs the setup commands |
-| `git-slot env` | Rewrites this checkout's `.env.local` block (after a port or link change) |
+| `git-slot env` | Rewrites this checkout's `.env.local` block (after a port or link change) and points its pnpm `link:` deps into sibling repos again (after a `pnpm install`) |
 | `git-slot link [<repo>-<n> \| <repo>]...` | Shows or changes this checkout's links (`<repo>` alone: back to its main checkout) |
 | `git-slot free <slot>` | Parks the ticket: the slot goes back to the default branch, the branch is kept |
 | `git-slot done <slot>` | Lands the branch (one commit: fast-forward; several: `--no-ff`, message `#<n>: Merge branch '<branch>'`; what lands carries `Closes #<n>`, so the ticket closes) into the default branch from the slot itself (whatever the main checkout is on; a conflict or a branch behind leaves the slot on its branch, to rebase), pushes, deletes it, frees the slot; the main checkout is fast-forwarded only when it is on the default branch |
@@ -85,7 +85,13 @@ In each repo's `package.json` (`myStack`, its name before v2, is still read):
   `${SERVER_DIR}/openapi/web.json`, falling back to `../server` without git-slot).
   `{database:<KEY>}` takes the main checkout's `.env` URL with the database name suffixed `_<n>` (slots only).
 - `slot.copy` (`wt` before v5, still read): files or folders git doesn't carry, copied from the main checkout into a new slot (along with the files
-  an `env.map.json` lists). `slot.setup`: commands run in a new slot (default `pnpm install`).
+  an `env.map.json` lists). `slot.setup`: commands run in a new slot (default `pnpm install` at the root and in every
+  folder holding a tracked `pnpm-lock.yaml`, a nested pnpm project outside the root's workspace).
+
+A pnpm `link:` dependency into a sibling repo (`"@acme/server-lib": "link:../server/lib"`, written for the main
+checkouts) would resolve in a slot to `<parent>.wt/server/lib`, which does not exist: `setup`, `env`, `link`, `free`
+and `done` point `node_modules/<name>` (a junction on Windows) at the same checkout as `{dir:server}`, the linked slot or
+the main checkout. `pnpm install` puts its own link back: run `git-slot env` after it.
 
 `.env.local` gets a managed block; a line written below it overrides a key:
 

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type { Checkout } from './checkout.js'
 import { projectConfig, readJson } from './config.js'
 import { LOCAL_ENV, readEnv, writeBlock } from './envLocal.js'
+import { linkSiblingDeps } from './linkDeps.js'
 import type { HostOf } from './hosts.js'
 import { checkoutPath, isSlotNumber, MAIN, repoMain } from './paths.js'
 import { log as defaultLog, SlotError, type Log } from './run.js'
@@ -118,11 +119,15 @@ export function resolveEnv(
   return result
 }
 
-/** Rewrites the checkout's `.env.local` block from its declarations (after a port or link change). */
+/**
+ * Rewrites the checkout's `.env.local` block from its declarations (after a port or link change), and points its pnpm
+ * `link:` dependencies into sibling repos at the same checkouts (linkDeps.ts).
+ */
 export function applyEnv(checkout: Checkout, log: Log = defaultLog): ResolvedEnv {
   const resolved = resolveEnv(checkout)
   writeBlock(checkout.path, resolved.values)
   for (const [key, value] of Object.entries(resolved.values)) log(`${LOCAL_ENV}: ${key}${resolved.secret.includes(key) ? ' set' : `=${value}`}`)
   for (const { key, reason } of resolved.skipped) log(`${LOCAL_ENV}: skipped ${key}: ${reason}`)
+  linkSiblingDeps(checkout, log)
   return resolved
 }

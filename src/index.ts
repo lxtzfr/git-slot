@@ -9,5 +9,6 @@ export { MAIN, isSlotNumber, normalize, slotsDir, slotPath, checkoutPath, repoMa
 export { SlotError } from './run.js'
 export { slotPort, refTarget, declaredPort, slotPortOf, envRefs, resolveEnv, applyEnv, type Target, type PortOf, type ResolvedEnv } from './services.js'
 export { serviceHost, type HostOf } from './hosts.js'
+export { packageDirs, siblingDeps, linkSiblingDeps, type SiblingDep } from './linkDeps.js'
 export { mainRoot, isMainCheckout, defaultBranch, listSlots, listWorktrees, unnumberedSlots, findSlot, isClean, unityOpen, isFree, type Slot, type Worktree } from './slots.js'
 export { registerProject, listProjects, registryFile, type RegisteredProject } from './registry.js'

@@ -35,7 +35,9 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
   branch, pushes (with the local default branch's unpushed commits the branch started from), deletes the branch, frees the slot. A conflict or a branch behind leaves the slot on its branch:
   rebase it on `origin/<default>` there, never merge the default branch into it, then `done` again.
 - `env`: rewrites this checkout's `.env.local` block (after a port, `localDev.env` or link change), then restart its
-  services. `link [<repo>-<n> | <repo>]`: shows or changes which checkout of a sibling repo this one talks to.
+  services. It also points the pnpm `link:` deps into a sibling repo (`link:../server/lib`) at the linked checkout
+  (`setup`, `link`, `free`, `done` too): run it after a `pnpm install` in a slot, which puts pnpm's missing
+  `<parent>.wt/server/lib` back. `link [<repo>-<n> | <repo>]`: shows or changes which checkout of a sibling repo this one talks to.
 - `renumber` (from the main checkout, once per repo after the move to v7: slots numbered from 2 before): moves
   `<repo>-<n>` to `<repo>-<n-1>`, ports kept, links shifted, each set up again (node_modules, its `_<n>` database);
   every other command refuses until it ran. Close Unity and the slots' dev servers first; then reopen each moved
@@ -52,7 +54,8 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
   `{port:<repo>/<service>}` (a sibling repo: its main checkout or the linked slot), `{dir:<repo>}` (that checkout's
   folder), `{database:<KEY>}` (the `.env` URL with `_<n>` appended to the database name in a slot).
 - `slot.copy`: files git doesn't carry, copied from the main checkout into a new slot (`Library`, besides the files
-  `env.map.json` lists); `slot.setup`: commands run in a new slot (default `pnpm install`).
+  `env.map.json` lists); `slot.setup`: commands run in a new slot (default `pnpm install` at the root and in each folder
+  with a tracked `pnpm-lock.yaml`).
 - `.env.local` holds a generated block; a line below it overrides a key. The app loads `.env.local` before `.env` and
   reads every port and sibling URL from the environment, falling back to the main checkout's value, so a clone runs
   without git-slot.
