@@ -35,7 +35,8 @@ export function listWorktrees(main: string): Worktree[] {
     .split(/\r?\n\r?\n/)
     .map((block) => Object.fromEntries(block.split(/\r?\n/).map((line) => [line.split(' ')[0]!, line.split(' ').slice(1).join(' ')])))
     .flatMap((entry): Worktree[] => {
-      if (!entry.worktree) return []
+      // A prunable one is gone from disk (folder deleted by hand): every git call in it would fail.
+      if (!entry.worktree || 'prunable' in entry) return []
       const path = normalize(entry.worktree)
       return [{ n: path === normalize(main) ? MAIN : slotNumber(main, path), name: basename(path), path, branch: entry.branch ? entry.branch.replace('refs/heads/', '') : null }]
     })

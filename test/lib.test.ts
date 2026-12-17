@@ -143,8 +143,11 @@ describe('projectConfig', () => {
 
 
 describe('worktrees and the project map', () => {
-  it('lists every worktree, those outside the slot layout too', () => {
+  it('lists every worktree, those outside the slot layout too, not one deleted by hand', () => {
+    sh(server, 'git', 'worktree', 'add', '--quiet', '--detach', slotPath(server, 8))
+    rmSync(slotPath(server, 8), { recursive: true, force: true })
     const list = listWorktrees(server)
+    expect(list.map((w) => w.name)).not.toContain('server-8')
     expect(list.map((w) => [w.name, w.n])).toEqual(expect.arrayContaining([['server', 0], ['server-3', 3], ['elsewhere', null]]))
   })
 
