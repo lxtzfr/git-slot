@@ -1,5 +1,5 @@
 // A checkout's ports and links to sibling repos, declared in package.json `localDev` (config.ts), resolved into its
-// `.env.local` block. Slot n: every declared port + 10 * (n - 1), the database name gets `_<n>`. `<repo>/<service>`:
+// `.env.local` block. Slot n: every declared port + 10 * n, the database name gets `_<n>`. `<repo>/<service>`:
 // the sibling repo's main checkout, or its slot picked with `git-slot link`; `{dir:<repo>}` that checkout's folder (a script
 // reading its files: a spec, a generated client). `.env` (vault) is never written.
 
@@ -9,12 +9,12 @@ import type { Checkout } from './checkout.js'
 import { projectConfig, readJson } from './config.js'
 import { LOCAL_ENV, readEnv, writeBlock } from './envLocal.js'
 import type { HostOf } from './hosts.js'
-import { checkoutPath, repoMain } from './paths.js'
+import { checkoutPath, isSlotNumber, MAIN, repoMain } from './paths.js'
 import { log as defaultLog, SlotError, type Log } from './run.js'
 
 const PLACEHOLDER = /\{(port|url|database|dir):([^}]+)\}/g
 
-export const slotPort = (port: number, n: number) => port + 10 * (n - 1)
+export const slotPort = (port: number, n: number) => port + 10 * n
 
 /** The checkout and service a `<service>` (this checkout) or `<repo>/<service>` reference points at. */
 export interface Target {
@@ -29,7 +29,7 @@ export function refTarget(checkout: Checkout, ref: string): Target {
   const [repo, service] = ref.includes('/') ? (ref.split('/') as [string, string]) : [checkout.repo, ref]
   if (repo === checkout.repo) return { path: checkout.path, main: checkout.main, repo, n: checkout.n, service }
   const main = repoMain(checkout.main, repo)
-  const n = checkout.links[repo] ?? 1
+  const n = checkout.links[repo] ?? MAIN
   return { path: checkoutPath(main, n), main, repo, n, service }
 }
 
@@ -60,7 +60,7 @@ export function envRefs(checkout: Checkout, env = projectConfig(checkout.path).e
 
 /** The main checkout keeps its `.env` database (no copy of a vault value in `.env.local`): null skips the key. */
 function resolveDatabase(checkout: Checkout, key: string): string | null {
-  if (checkout.n === 1 || checkout.n === null) return null
+  if (!isSlotNumber(checkout.n)) return null
   const value = readEnv(join(checkout.main, '.env'))[key]
   if (!value) throw new SlotError(`no ${key} in ${join(checkout.main, '.env')}`)
   const url = new URL(value)

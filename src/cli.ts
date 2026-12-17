@@ -6,13 +6,14 @@ import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkoutName, currentCheckout, type Checkout } from './checkout.js'
-import { readMarker, writeMarker, type Links } from './marker.js'
-import { normalize, repoMain, slotPath } from './paths.js'
+import { markerVersion, readMarker, writeMarker, type Links } from './marker.js'
+import { isSlotNumber, MAIN, normalize, repoMain, slotPath } from './paths.js'
+import { projectConfig } from './config.js'
 import { listProjects, registerProject, registryFile } from './registry.js'
 import { git, log, SlotError } from './run.js'
 import { applyEnv } from './services.js'
 import { setupSlot } from './setup.js'
-import { defaultBranch, findSlot, isClean, isFree, isMainCheckout, listSlots, listWorktrees, mainRoot, unityOpen, type Slot } from './slots.js'
+import { defaultBranch, findSlot, isClean, isFree, isMainCheckout, listSlots, listWorktrees, mainRoot, unityOpen, unnumberedSlots, type Slot } from './slots.js'
 
 const USAGE = `usage:
   git-slot new <branch> [--slot | --new-slot] [--link <checkout>,..]
@@ -20,6 +21,7 @@ const USAGE = `usage:
     the main checkout takes the branch when free (default branch, clean, Unity closed); --slot: a free slot, --new-slot: create one
   git-slot list | git-slot setup <slot> | git-slot done <slot> | git-slot free <slot> | git-slot remove <slot> [--force]
   git-slot env | git-slot link [<repo>-<n> | <repo>]...   (the checkout it runs in)
+  git-slot renumber   (once, from the main checkout: slots numbered before v7, <repo>-2 first, become <repo>-1...)
   git-slot register [<dir>...] | git-slot projects   (every command registers its repo in ~/.git-slot/projects.json; this adds one by hand, lists them)`
 
 // pnpm runs a script from the package root: INIT_CWD is where the user typed it.
@@ -55,16 +57,23 @@ function requireSlot(main: string, name: string | undefined): Slot {
   return slot
 }
 
+// A pre-v7 slot read with v7's numbering is off by one (ports, database, links): nothing acts on it before it is renumbered.
+function requireNumbered(main: string): void {
+  const old = unnumberedSlots(main)
+  if (old.length) throw new SlotError(`${old.map((s) => s.name).join(', ')} still numbered from 2 (git-slot < 7): run \`git-slot renumber\` from ${main} first (Unity and their dev servers closed)`)
+}
+
 const asCheckout = (main: string, slot: Slot, links: Links): Checkout => ({ path: slot.path, main, repo: basename(main), n: slot.n, name: slot.name, links })
 
-/** `server-2` -> server's slot 2, `server` -> its main checkout (the default, so no entry). Throws on a missing one. */
+/** `server-1` -> server's slot 1, `server` (or `server-0`) -> its main checkout (the default, so no entry). Throws on a missing one. */
 function parseLinks(main: string, args: string[], links: Links = {}): Links {
   const next = { ...links }
   for (const arg of args.flatMap((a) => a.split(','))) {
     const [, repo, n] = arg.match(/^(.+?)(?:-(\d+))?$/)!
     const target = repoMain(main, repo!)
     if (!existsSync(target)) throw new SlotError(`no checkout of ${repo} at ${target}`)
-    if (!n || n === '1') delete next[repo!]
+    requireNumbered(target)
+    if (!n || Number(n) === MAIN) delete next[repo!]
     else if (!existsSync(slotPath(target, Number(n)))) throw new SlotError(`no slot ${arg} at ${slotPath(target, Number(n))}`)
     else next[repo!] = Number(n)
   }
@@ -187,13 +196,13 @@ function cmdNew(opts: Opts): void {
   if (target.kind === 'main') {
     log(`main checkout is free: ${branch} goes there`)
     checkoutBranch(main, branch, base)
-    checkout = { path: main, main, repo: basename(main), n: 1, name: basename(main), links }
+    checkout = { path: main, main, repo: basename(main), n: MAIN, name: basename(main), links }
     writeMarker(main, { ...readMarker(main), branch, links })
     applyEnv(checkout)
   } else {
     let slot: Slot
     if (target.kind === 'new') {
-      const n = Math.max(1, ...slots.map((s) => s.n)) + 1
+      const n = Math.max(MAIN, ...slots.map((s) => s.n)) + 1
       const path = slotPath(main, n)
       slot = { n, name: basename(path), path, branch: null }
       log(`creating ${slot.name} at ${slot.path}`)
@@ -222,6 +231,8 @@ function cmdList(): void {
   const main = mainRoot(cwd)
   const slots = listSlots(main)
   if (slots.length === 0) return log(`no slot yet for ${main}`)
+  const old = unnumberedSlots(main)
+  if (old.length) log(`${old.map((s) => s.name).join(', ')} still numbered from 2: run \`git-slot renumber\` from ${main}`)
   const rows = slots.map((slot) => {
     const marker = readMarker(slot.path)
     const state = unityOpen(slot.path) ? 'unity open' : isClean(slot.path) ? 'clean' : 'dirty'
@@ -271,11 +282,11 @@ function linkBack(checkout: Checkout, from: Links, to: Links): void {
   for (const other of new Set([...Object.keys(from), ...Object.keys(to)])) {
     if (from[other] === to[other]) continue
     for (const [n, back] of [[from[other], null], [to[other], checkout.n]] as const) {
-      const path = n && slotPath(repoMain(checkout.main, other), n)
+      const path = isSlotNumber(n) ? slotPath(repoMain(checkout.main, other), n) : null
       if (!path || !existsSync(path)) continue
       const target = currentCheckout(path)
       const next = { ...target.links }
-      if (back && back !== 1) next[checkout.repo] = back
+      if (isSlotNumber(back)) next[checkout.repo] = back
       else delete next[checkout.repo]
       setLinks(target, next)
     }
@@ -389,6 +400,45 @@ function cmdRemove(opts: Opts): void {
   log(`${slot.name} removed${slot.branch ? ` (branch ${slot.branch} kept)` : ''}`)
 }
 
+/**
+ * Once per repo after the move to v7 (the main checkout became 0): `<repo>-<n>` moves to `<repo>-<n-1>`, lowest first,
+ * so each keeps its ports (10 * (n - 1) then, 10 * n now). Its database becomes `_<n-1>`: the old one is left as is.
+ */
+function cmdRenumber(): void {
+  const main = requireMain()
+  const old = unnumberedSlots(main).sort((a, b) => a.n - b.n)
+  const mainOld = (markerVersion(main) ?? 3) < 3
+  if (!old.length && !mainOld) return log(`${basename(main)}: nothing to renumber`)
+  for (const slot of old) if (unityOpen(slot.path)) throw new SlotError(`${slot.name} is open in Unity: close it first`)
+  const moved: Checkout[] = []
+  for (const slot of old) {
+    const marker = readMarker(slot.path)
+    const n = slot.n - 1
+    const path = slotPath(main, n)
+    if (existsSync(path)) throw new SlotError(`${path} already exists: ${slot.name} not moved`)
+    log(`moving ${slot.name} to ${basename(path)}`)
+    try {
+      git(main, 'worktree', 'move', slot.path, path)
+    } catch (err) {
+      throw new SlotError(`${slot.name} not moved (${(err as Error).message}): stop what runs in it (dev servers, IDE terminals), then renumber again`)
+    }
+    writeMarker(path, marker)
+    moved.push({ path, main, repo: basename(main), n, name: basename(path), links: marker.links })
+  }
+  if (mainOld) writeMarker(main, readMarker(main))
+  for (const checkout of [currentCheckout(main), ...moved]) applyEnv(checkout)
+  // The other end of a link: its `.env.local` names this repo's checkouts (`{dir:...}`), rewritten once its own repo is renumbered.
+  for (const repo of new Set(moved.flatMap((c) => Object.keys(c.links)))) {
+    const other = repoMain(main, repo)
+    if (unnumberedSlots(other).length) log(`${repo}: renumber it too (\`git-slot renumber\` from ${other})`)
+    else for (const c of moved) if (isSlotNumber(c.links[repo]) && existsSync(slotPath(other, c.links[repo]))) applyEnv(currentCheckout(slotPath(other, c.links[repo])))
+  }
+  for (const c of moved) {
+    console.log(`  ${c.name}: ${c.path}  (reopen it in the IDE${existsSync(join(c.path, 'Assets')) ? ', re-add it to Unity Hub' : ''})`)
+  }
+  if (moved.length && JSON.stringify(projectConfig(main).env ?? {}).includes('{database:')) log('slot databases are now `_<n>` of the new number: `git-slot setup <slot>` creates them, the old ones are left as is')
+}
+
 function cmdRegister(opts: Opts): void {
   for (const dir of opts._.length ? opts._ : [cwd]) {
     const main = mainRoot(normalize(dir))
@@ -403,7 +453,8 @@ function cmdProjects(): void {
   for (const p of projects) console.log(`${p.path}  ${new Date(p.lastSeen).toLocaleString()}`)
 }
 
-const commands: Record<string, (opts: Opts) => void> = { register: cmdRegister, projects: cmdProjects, new: cmdNew, list: cmdList, setup: cmdSetup, env: cmdEnv, link: cmdLink, done: cmdDone, free: cmdFree, remove: cmdRemove }
+const commands: Record<string, (opts: Opts) => void> = { register: cmdRegister, projects: cmdProjects, new: cmdNew, list: cmdList, setup: cmdSetup, env: cmdEnv, link: cmdLink, done: cmdDone, free: cmdFree, remove: cmdRemove, renumber: cmdRenumber }
+const UNGUARDED = new Set(['register', 'projects', 'list', 'renumber'])
 
 const [command, ...rest] = process.argv.slice(2)
 if (!command || command === '--help' || command === '-h') {
@@ -418,6 +469,13 @@ if (!command || command === '--help' || command === '-h') {
       try {
         registerProject(mainRoot(cwd))
       } catch {}
+    }
+    if (!UNGUARDED.has(command)) {
+      let main: string | null = null
+      try {
+        main = mainRoot(cwd)
+      } catch {} // a folder outside git: no slot to check
+      if (main) requireNumbered(main)
     }
     commands[command](parse(rest))
   } catch (err) {

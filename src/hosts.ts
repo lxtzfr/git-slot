@@ -1,4 +1,4 @@
-// Stable local host names for HTTP services, `[<service>.]<checkout>.<org>.localhost` (`web-2.veezbot.localhost`),
+// Stable local host names for HTTP services, `[<service>.]<checkout>.<org>.localhost` (`web-1.veezbot.localhost`),
 // for a reverse proxy routing by Host to whatever port the service has (porlocal). git-slot only names; it never serves.
 // Browsers resolve `*.localhost` to loopback by themselves, other clients need a hosts-file entry (porlocal's job).
 

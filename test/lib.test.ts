@@ -16,16 +16,16 @@ describe('resolveCheckout', () => {
   it('tells a main checkout, a slot and a worktree outside the layout apart', () => {
     sh(server, 'git', 'worktree', 'add', '--quiet', '--detach', slotPath(server, 3))
     sh(server, 'git', 'worktree', 'add', '--quiet', '--detach', join(ws.root, 'elsewhere'))
-    expect(resolveCheckout(join(server, 'node_modules', '..'))).toMatchObject({ n: 1, name: 'server', main: server })
+    expect(resolveCheckout(join(server, 'node_modules', '..'))).toMatchObject({ n: 0, name: 'server', main: server })
     expect(resolveCheckout(slotPath(server, 3))).toMatchObject({ n: 3, name: 'server-3', main: server })
     expect(resolveCheckout(join(ws.root, 'elsewhere'))).toMatchObject({ n: null, name: 'server@elsewhere' })
     const plain = normalize(mkdtempSync(join(tmpdir(), 'wt-plain-')))
-    expect(resolveCheckout(plain)).toMatchObject({ path: plain, main: plain, n: 1, links: {} })
+    expect(resolveCheckout(plain)).toMatchObject({ path: plain, main: plain, n: 0, links: {} })
   })
 
-  it('reads an older marker as the current one, dropping its ticket fields', () => {
+  it('reads an older marker as the current one, dropping its ticket fields, its links renumbered', () => {
     writeFileSync(markerPath(slotPath(server, 3)), JSON.stringify({ version: 1, branch: 'b', issue: 4, title: 'T', links: { web: 2 } }))
-    expect(readMarker(slotPath(server, 3))).toEqual({ version: 2, branch: 'b', lastSession: null, links: { web: 2 } })
+    expect(readMarker(slotPath(server, 3))).toEqual({ version: 3, branch: 'b', lastSession: null, links: { web: 1 } })
   })
 
   it('reads the pre-v5 marker file, replaced by the next write', () => {
@@ -45,7 +45,7 @@ describe('resolveEnv', () => {
 
   it('follows the links, or takes the ports another tool leased', () => {
     sh(web, 'git', 'worktree', 'add', '--quiet', '--detach', slot.path)
-    expect(resolveEnv(slot).values).toEqual({ API_URL: 'http://localhost:3021' })
+    expect(resolveEnv(slot).values).toEqual({ API_URL: 'http://localhost:3031' })
     expect(resolveEnv(slot, { portOf: (t) => (t.repo === 'server' ? 5000 : undefined) }).values).toEqual({ API_URL: 'http://localhost:5000' })
     expect(resolveEnv(slot, { portOf: () => undefined }).skipped).toEqual([{ key: 'API_URL', reason: 'no port for server/api' }])
     expect(envRefs(slot)).toEqual([{ key: 'API_URL', target: { path: slotPath(server, 3), main: server, repo: 'server', n: 3, service: 'api' } }])
@@ -64,7 +64,7 @@ describe('resolveEnv', () => {
     const main = resolveCheckout(server)
     expect(resolveEnv(main).values).toEqual({ PORT: '3001' })
     const r = resolveEnv({ ...main, path: slotPath(server, 3), n: 3 })
-    expect(r.values).toEqual({ PORT: '3021', DATABASE_URL: 'postgres://u:p@localhost:5432/app_3' })
+    expect(r.values).toEqual({ PORT: '3031', DATABASE_URL: 'postgres://u:p@localhost:5432/app_3' })
     expect(r.secret).toEqual(['DATABASE_URL'])
   })
 })
@@ -78,7 +78,7 @@ describe('serviceHost', () => {
   const tra = workspace({ server: { services: { api: { port: 3001 } } } })
   for (const repo of ['web', 'server', 'workspace']) sh(vz.main(repo), 'git', 'remote', 'set-url', 'origin', `git@github.com:veezbot/${repo}.git`)
   sh(tra.main('server'), 'git', 'remote', 'set-url', 'origin', 'https://github.com/TRA-SIM/server.git')
-  const host = (dir: string, service: string, n: number | null = 1, path = dir) => serviceHost(refTarget({ ...resolveCheckout(dir), n, path }, service))
+  const host = (dir: string, service: string, n: number | null = 0, path = dir) => serviceHost(refTarget({ ...resolveCheckout(dir), n, path }, service))
 
   it("names a checkout's HTTP services under its org", () => {
     expect(host(vz.main('web'), 'web')).toBe('web.veezbot.localhost')
@@ -145,7 +145,7 @@ describe('projectConfig', () => {
 describe('worktrees and the project map', () => {
   it('lists every worktree, those outside the slot layout too', () => {
     const list = listWorktrees(server)
-    expect(list.map((w) => [w.name, w.n])).toEqual(expect.arrayContaining([['server', 1], ['server-3', 3], ['elsewhere', null]]))
+    expect(list.map((w) => [w.name, w.n])).toEqual(expect.arrayContaining([['server', 0], ['server-3', 3], ['elsewhere', null]]))
   })
 
   it('registers a main checkout once, lists the ones still there', () => {

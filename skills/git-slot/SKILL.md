@@ -10,7 +10,7 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
 
 ## Layout
 
-- The main checkout is slot 1 (`<parent>/<repo>`); slot n >= 2 is the worktree `<parent>.wt/<repo>-<n>`. A slot's path
+- The main checkout is slot 0 (`<parent>/<repo>`); slot n >= 1 is the worktree `<parent>.wt/<repo>-<n>`. A slot's path
   never changes: its IDE window, caches and Unity `Library` stay valid, the branch carries the ticket. Never rename or
   move a slot, never put a worktree inside the repo.
 - Branches are named after their ticket, `<n>-<slug>` (`22-login`): git-slot creates no issue, it reads the number
@@ -19,14 +19,14 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
 
 ## Commands
 
-- Slot commands (`new`, `setup`, `free`, `done`, `remove`) run from the main checkout; `list`, `env`, `link` from any
+- Slot commands (`new`, `setup`, `free`, `done`, `remove`, `renumber`) run from the main checkout; `list`, `env`, `link` from any
   checkout.
 - `new <branch>` takes the main checkout when it is free (default branch, clean, Unity closed); `--slot` takes a free
   slot instead and sets it up, `--new-slot` creates one when none is free (disk, a database, an IDE entry: only when
   the user agreed). A new branch starts from the local default branch when it is ahead of origin's (commits landed,
   not pushed yet), else from origin's. It prints the session name and, for a slot, the folder to open.
 - `new --repos server=22-login,web=13-login` (from a workspace repo holding the repos): one checkout per repo, linked
-  both ways; every repo is checked before any moves. From a single repo: `new <branch> --slot --link server-2`.
+  both ways; every repo is checked before any moves. From a single repo: `new <branch> --slot --link server-1`.
 - `list`: slots, branch, clean or dirty, links, last session.
 - `free <slot>`: back to the default branch, the branch kept (`new <branch> --slot` takes it back).
 - `done <slot>`: lands the branch into the default branch from the slot itself (one commit: fast-forward; several:
@@ -35,6 +35,9 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
   rebase it on `origin/<default>` there, never merge the default branch into it, then `done` again.
 - `env`: rewrites this checkout's `.env.local` block (after a port, `localDev.env` or link change), then restart its
   services. `link [<repo>-<n> | <repo>]`: shows or changes which checkout of a sibling repo this one talks to.
+- `renumber` (from the main checkout, once per repo after the move to v7: slots numbered from 2 before): moves
+  `<repo>-<n>` to `<repo>-<n-1>`, ports kept, links shifted; every other command refuses until it ran. Close Unity and
+  the slots' dev servers first; then reopen each moved folder in its IDE / Unity Hub, `setup <slot>` for its database.
 - `setup <slot>`: copies the missing env files again, rewrites `.env.local`, runs the setup commands.
 - Unity: close the slot's Editor before `new` / `free` / `done` switch its branch (`free` and `done` refuse while it
   is open).
@@ -42,7 +45,7 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
 ## Configuration (`package.json` `localDev`)
 
 - `services`: each dev server with the main checkout's port (`"api": { "port": 3001, "run": "pnpm dev" }`); slot n adds
-  `10 * (n - 1)`. `"http": false` for a database (no local host name).
+  `10 * n`. `"http": false` for a database (no local host name).
 - `env`: the keys written to `.env.local`: `{port:<service>}` / `{url:<service>}` (this checkout),
   `{port:<repo>/<service>}` (a sibling repo: its main checkout or the linked slot), `{dir:<repo>}` (that checkout's
   folder), `{database:<KEY>}` (the `.env` URL with `_<n>` appended to the database name in a slot).

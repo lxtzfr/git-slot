@@ -129,10 +129,10 @@
     </div>
     <div class="term">
       <div class="bar"><i></i><i></i><i></i><span>~/src</span></div>
-<pre><code><span class="o">~/src/acme/server         main checkout (slot 1)    api on 3001</span>
-<span class="o">~/src/acme/web            main checkout (slot 1)    web on 4100, API_URL=http://localhost:3001</span>
-<span class="h">~/src/acme.wt/server-2</span>    <span class="o">slot 2, branch</span> <span class="k">12-login</span>   <span class="o">api on</span> <span class="v">3011</span>
-<span class="h">~/src/acme.wt/web-2</span>       <span class="o">slot 2, branch</span> <span class="k">12-login</span>   <span class="o">web on</span> <span class="v">4110</span><span class="o">, API_URL=</span><span class="v">http://localhost:3011</span> <span class="o">(linked)</span></code></pre>
+<pre><code><span class="o">~/src/acme/server         main checkout (slot 0)    api on 3001</span>
+<span class="o">~/src/acme/web            main checkout (slot 0)    web on 4100, API_URL=http://localhost:3001</span>
+<span class="h">~/src/acme.wt/server-1</span>    <span class="o">slot 1, branch</span> <span class="k">12-login</span>   <span class="o">api on</span> <span class="v">3011</span>
+<span class="h">~/src/acme.wt/web-1</span>       <span class="o">slot 1, branch</span> <span class="k">12-login</span>   <span class="o">web on</span> <span class="v">4110</span><span class="o">, API_URL=</span><span class="v">http://localhost:3011</span> <span class="o">(linked)</span></code></pre>
     </div>
   </header>
 
@@ -165,13 +165,13 @@
       <div class="term">
         <div class="bar"><i></i><i></i><i></i><span>~/src/acme/server</span></div>
 <pre><code><span class="p">$</span> <span class="c">pnpm git-slot new 12-login --new-slot</span>
-<span class="o">[git-slot] creating server-2 at ~/src/acme.wt/server-2</span>
+<span class="o">[git-slot] creating server-1 at ~/src/acme.wt/server-1</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">3011</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">WEB_URL</span>=<span class="v">http://localhost:4100</span>
 
-<span class="o">[git-slot]</span> server-2 is on <span class="k">12-login</span>
-  open:    code "~/src/acme.wt/server-2"   <span class="o">(then start the branch's Claude session there)</span>
-  /rename: server-2 #12 login</code></pre>
+<span class="o">[git-slot]</span> server-1 is on <span class="k">12-login</span>
+  open:    code "~/src/acme.wt/server-1"   <span class="o">(then start the branch's Claude session there)</span>
+  /rename: server-1 #12 login</code></pre>
       </div>
     </div>
 
@@ -179,26 +179,26 @@
       <div class="text">
         <h3>The ticket's repos, linked</h3>
         <ul>
-          <li><code>--link server-2</code>: the web slot calls the API slot, and back</li>
+          <li><code>--link server-1</code>: the web slot calls the API slot, and back</li>
           <li><code>--repos server=12-login,web=12-login</code> does both repos in one go from a workspace repo</li>
           <li>A line written below the block overrides a key</li>
         </ul>
       </div>
       <div class="term">
         <div class="bar"><i></i><i></i><i></i><span>~/src/acme/web</span></div>
-<pre><code><span class="p">$</span> <span class="c">pnpm git-slot new 12-login --new-slot --link server-2</span>
-<span class="o">[git-slot] creating web-2 at ~/src/acme.wt/web-2</span>
+<pre><code><span class="p">$</span> <span class="c">pnpm git-slot new 12-login --new-slot --link server-1</span>
+<span class="o">[git-slot] creating web-1 at ~/src/acme.wt/web-1</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">4110</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">API_URL</span>=<span class="v">http://localhost:3011</span>
-<span class="o">[git-slot] server-2 links: web-2</span>
+<span class="o">[git-slot] server-1 links: web-1</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">3011</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">WEB_URL</span>=<span class="v">http://localhost:4110</span>
 
 <span class="p">$</span> <span class="c">pnpm git-slot list</span>
 slot   branch    state  links     last session
-web-2  <span class="k">12-login</span>  clean  server-2
+web-1  <span class="k">12-login</span>  clean  server-1
 
-<span class="p">$</span> <span class="c">cat ../acme.wt/web-2/.env.local</span>
+<span class="p">$</span> <span class="c">cat ../acme.wt/web-1/.env.local</span>
 <span class="o"># local services: start (generated: override a key on a line below the block)</span>
 <span class="k">PORT</span>=<span class="v">4110</span>
 <span class="k">API_URL</span>=<span class="v">http://localhost:3011</span>
@@ -217,14 +217,14 @@ web-2  <span class="k">12-login</span>  clean  server-2
       </div>
       <div class="term">
         <div class="bar"><i></i><i></i><i></i><span>~/src/acme/web</span></div>
-<pre><code><span class="p">$</span> <span class="c">pnpm git-slot done web-2</span>
+<pre><code><span class="p">$</span> <span class="c">pnpm git-slot done web-1</span>
 <span class="o">[git-slot] merging 12-login into main (--ff-only)</span>
-<span class="o">[git-slot] server-2 links: none (main checkouts)</span>
+<span class="o">[git-slot] server-1 links: none (main checkouts)</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">3011</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">WEB_URL</span>=<span class="v">http://localhost:4100</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">PORT</span>=<span class="v">4110</span>
 <span class="o">[git-slot] .env.local:</span> <span class="k">API_URL</span>=<span class="v">http://localhost:3001</span>
-<span class="o">[git-slot]</span> 12-login merged and pushed, web-2 is free</code></pre>
+<span class="o">[git-slot]</span> 12-login merged and pushed, web-1 is free</code></pre>
       </div>
     </div>
   </section>

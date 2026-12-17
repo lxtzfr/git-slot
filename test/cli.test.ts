@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { readBlock, readMarker, slotPath } from '../src/index.js'
+import { markerPath, readBlock, readMarker, slotPath } from '../src/index.js'
 import { gitSlot, sh, workspace } from './helpers.js'
 
 // A ticket over 2 repos: web reads the server's URL, the server the web's.
@@ -11,8 +11,8 @@ const ws = workspace({
 })
 const server = ws.main('server')
 const web = ws.main('web')
-const server2 = slotPath(server, 2)
-const web2 = slotPath(web, 2)
+const server1 = slotPath(server, 1)
+const web1 = slotPath(web, 1)
 
 describe('git-slot', () => {
   beforeAll(() => {
@@ -30,7 +30,7 @@ describe('git-slot', () => {
     expect(r.status, r.out).toBe(0)
     expect(sh(server, 'git', 'branch', '--show-current')).toBe('4-main')
     expect(readMarker(server)).toMatchObject({ branch: '4-main' })
-    expect(existsSync(server2)).toBe(false)
+    expect(existsSync(server1)).toBe(false)
   })
 
   it('asks before a slot when the main checkout is busy', () => {
@@ -54,67 +54,67 @@ describe('git-slot', () => {
 
   it('opens a ticket over two repos, linked both ways', () => {
     expect(gitSlot(server, 'new', '5-x', '--new-slot').status).toBe(0)
-    expect(readBlock(server2)).toEqual({ PORT: '3011', WEB_URL: 'http://localhost:4100' })
+    expect(readBlock(server1)).toEqual({ PORT: '3011', WEB_URL: 'http://localhost:4100' })
 
-    const r = gitSlot(web, 'new', '5-x', '--new-slot', '--link', 'server-2')
+    const r = gitSlot(web, 'new', '5-x', '--new-slot', '--link', 'server-1')
     expect(r.status, r.out).toBe(0)
-    expect(readBlock(web2)).toEqual({ PORT: '4110', API_URL: 'http://localhost:3011' })
-    expect(readMarker(web2)).toMatchObject({ version: 2, branch: '5-x', links: { server: 2 } })
-    expect(readMarker(server2).links).toEqual({ web: 2 })
-    expect(readBlock(server2).WEB_URL).toBe('http://localhost:4110')
+    expect(readBlock(web1)).toEqual({ PORT: '4110', API_URL: 'http://localhost:3011' })
+    expect(readMarker(web1)).toMatchObject({ version: 3, branch: '5-x', links: { server: 1 } })
+    expect(readMarker(server1).links).toEqual({ web: 1 })
+    expect(readBlock(server1).WEB_URL).toBe('http://localhost:4110')
   })
 
   it('lists the slots with their branch and links', () => {
     const out = gitSlot(server, 'list').out
-    expect(out).toMatch(/server-2\s+5-x\s+clean\s+web-2/)
+    expect(out).toMatch(/server-1\s+5-x\s+clean\s+web-1/)
   })
 
   it('refuses slot commands outside the main checkout', () => {
-    expect(gitSlot(server2, 'free', 'server-2').out).toContain('run it from the main checkout')
+    expect(gitSlot(server1, 'free', 'server-1').out).toContain('run it from the main checkout')
   })
 
   it('frees a slot: its links and their links back are gone', () => {
-    const r = gitSlot(server, 'free', 'server-2')
+    const r = gitSlot(server, 'free', 'server-1')
     expect(r.status, r.out).toBe(0)
     expect(r.out).toContain('`git-slot new 5-x --slot` takes it back')
-    expect(readMarker(server2)).toMatchObject({ branch: null, links: {} })
-    expect(readMarker(web2).links).toEqual({})
-    expect(readBlock(web2).API_URL).toBe('http://localhost:3001')
-    expect(sh(server2, 'git', 'branch', '--list', '5-x')).toContain('5-x')
+    expect(readMarker(server1)).toMatchObject({ branch: null, links: {} })
+    expect(readMarker(web1).links).toEqual({})
+    expect(readBlock(web1).API_URL).toBe('http://localhost:3001')
+    expect(sh(server1, 'git', 'branch', '--list', '5-x')).toContain('5-x')
   })
 
   it('reuses a free slot for the next ticket, started from the local default branch when it is ahead', () => {
     sh(server, 'git', 'commit', '--quiet', '--allow-empty', '-m', 'landed, not pushed')
     const r = gitSlot(server, 'new', '6-y', '--slot')
     expect(r.status, r.out).toBe(0)
-    expect(r.out).toContain('reusing server-2')
+    expect(r.out).toContain('reusing server-1')
     expect(r.out).toContain('starting from the local main: 1 commit(s) not pushed yet')
-    expect(sh(server2, 'git', 'log', '-1', '--format=%s', '6-y')).toBe('landed, not pushed')
+    expect(sh(server1, 'git', 'log', '-1', '--format=%s', '6-y')).toBe('landed, not pushed')
   })
 
   it('merges a done ticket with a merge commit and frees its slot', () => {
-    writeFileSync(join(web2, 'feature.txt'), 'x\n')
-    sh(web2, 'git', 'add', 'feature.txt')
-    sh(web2, 'git', 'commit', '--quiet', '-m', '#5: feature')
-    writeFileSync(join(web2, 'feature.txt'), 'y\n')
-    sh(web2, 'git', 'commit', '--quiet', '-am', '#5: feature, second step')
-    const r = gitSlot(web, 'done', 'web-2')
+    writeFileSync(join(web1, 'feature.txt'), 'x\n')
+    sh(web1, 'git', 'add', 'feature.txt')
+    sh(web1, 'git', 'commit', '--quiet', '-m', '#5: feature')
+    writeFileSync(join(web1, 'feature.txt'), 'y\n')
+    sh(web1, 'git', 'commit', '--quiet', '-am', '#5: feature, second step')
+    const r = gitSlot(web, 'done', 'web-1')
     expect(r.status, r.out).toBe(0)
     expect(existsSync(join(web, 'feature.txt'))).toBe(true)
     expect(sh(web, 'git', 'log', '-1', '--format=%s %P')).toMatch(/^#5: Merge branch '5-x' \w+ \w+$/)
     expect(sh(web, 'git', 'log', '-1', '--format=%b')).toBe('Closes #5')
     expect(sh(web, 'git', 'ls-remote', '--heads', 'origin', '5-x')).toBe('')
-    expect(readMarker(web2).branch).toBeNull()
+    expect(readMarker(web1).branch).toBeNull()
   })
 
   it('fast-forwards a one-commit ticket from the slot while the main checkout is busy on another branch, leaving it alone', () => {
-    writeFileSync(join(server2, 'api.txt'), 'x\n')
-    sh(server2, 'git', 'add', 'api.txt')
-    sh(server2, 'git', 'commit', '--quiet', '-m', '#6: api')
+    writeFileSync(join(server1, 'api.txt'), 'x\n')
+    sh(server1, 'git', 'add', 'api.txt')
+    sh(server1, 'git', 'commit', '--quiet', '-m', '#6: api')
     sh(server, 'git', 'switch', '--quiet', '-c', 'other')
     writeFileSync(join(server, 'wip.txt'), 'wip\n')
 
-    const r = gitSlot(server, 'done', 'server-2')
+    const r = gitSlot(server, 'done', 'server-1')
     expect(r.status, r.out).toBe(0)
     expect(r.out).toContain('main checkout on other: not updated')
     expect(r.out).toContain('--ff-only')
@@ -124,25 +124,25 @@ describe('git-slot', () => {
     expect(sh(server, 'git', 'log', '-1', '--format=%s %P', 'origin/main')).toMatch(/^#6: api \w+$/)
     expect(sh(server, 'git', 'log', '-1', '--format=%b', 'origin/main')).toBe('Closes #6')
     expect(sh(server, 'git', 'branch', '--list', '6-y')).toBe('')
-    expect(readMarker(server2).branch).toBeNull()
+    expect(readMarker(server1).branch).toBeNull()
   })
 
   it('gives a conflicting ticket back to its slot, nothing pushed', () => {
     expect(gitSlot(server, 'new', '7-z', '--slot').status).toBe(0)
-    writeFileSync(join(server2, 'api.txt'), 'slot\n')
-    sh(server2, 'git', 'commit', '--quiet', '-am', '#7: slot side')
-    const other = slotPath(server, 3)
+    writeFileSync(join(server1, 'api.txt'), 'slot\n')
+    sh(server1, 'git', 'commit', '--quiet', '-am', '#7: slot side')
+    const other = join(ws.root, 'server-elsewhere')
     sh(server, 'git', 'worktree', 'add', '--quiet', '--detach', other, 'origin/main')
     writeFileSync(join(other, 'api.txt'), 'main\n')
     sh(other, 'git', 'commit', '--quiet', '-am', 'main side')
     sh(other, 'git', 'push', '--quiet', 'origin', 'HEAD:main')
     const pushed = sh(other, 'git', 'rev-parse', 'HEAD')
 
-    const r = gitSlot(server, 'done', 'server-2')
+    const r = gitSlot(server, 'done', 'server-1')
     expect(r.status).toBe(1)
     expect(r.out).toContain('7-z not merged')
-    expect(sh(server2, 'git', 'branch', '--show-current')).toBe('7-z')
-    expect(sh(server2, 'git', 'status', '--porcelain')).toBe('')
+    expect(sh(server1, 'git', 'branch', '--show-current')).toBe('7-z')
+    expect(sh(server1, 'git', 'status', '--porcelain')).toBe('')
     expect(sh(server, 'git', 'ls-remote', 'origin', 'refs/heads/main').split(/\s/)[0]).toBe(pushed)
   })
 
@@ -153,8 +153,8 @@ describe('git-slot', () => {
   })
 
   it('removes a slot', () => {
-    expect(gitSlot(web, 'remove', 'web-2').status).toBe(0)
-    expect(existsSync(web2)).toBe(false)
+    expect(gitSlot(web, 'remove', 'web-1').status).toBe(0)
+    expect(existsSync(web1)).toBe(false)
   })
 
   it('registers its repo by itself, and by hand', () => {
@@ -180,5 +180,37 @@ describe('git-slot', () => {
     expect(sh(other.main('a'), 'git', 'branch', '--show-current')).toBe('1-x')
     expect(sh(other.main('b'), 'git', 'branch', '--show-current')).toBe('2-x')
     // Two repos placed twice: dozens of git processes, past vitest's 5 s on Windows
+  }, 20_000)
+
+  it('renumbers the slots of git-slot < 7 once, each keeping its ports, and acts on nothing before', () => {
+    const old = workspace({
+      api: { services: { api: { port: 3001 } }, env: { PORT: '{port:api}', APP_URL: '{url:app/app}' } },
+      app: { services: { app: { port: 4100 } }, env: { PORT: '{port:app}', API_URL: '{url:api/api}', API_DIR: '{dir:api}' } },
+    })
+    const api = old.main('api')
+    const app = old.main('app')
+    // The v6 layout: the first slot is `-2`, links name slot numbers from 2, markers at version 2.
+    for (const [main, other] of [[api, 'app'], [app, 'api']] as const) {
+      for (const n of [2, 3]) {
+        sh(main, 'git', 'worktree', 'add', '--quiet', '--detach', slotPath(main, n))
+        writeFileSync(markerPath(slotPath(main, n)), JSON.stringify({ version: 2, branch: null, lastSession: null, links: n === 3 ? { [other]: 3 } : {} }))
+      }
+    }
+    expect(gitSlot(api, 'env').out).toContain('api-2, api-3 still numbered from 2')
+    expect(gitSlot(api, 'list').out).toContain('run `git-slot renumber`')
+
+    const r = gitSlot(api, 'renumber')
+    expect(r.status, r.out).toBe(0)
+    expect(r.out).toContain('app: renumber it too')
+    expect(existsSync(slotPath(api, 3))).toBe(false)
+    expect(readMarker(slotPath(api, 2))).toMatchObject({ version: 3, links: { app: 2 } })
+    expect(readBlock(slotPath(api, 1)).PORT).toBe('3011')
+    expect(readBlock(slotPath(api, 2)).PORT).toBe('3021')
+
+    expect(gitSlot(app, 'renumber').status).toBe(0)
+    expect(readBlock(slotPath(app, 2))).toEqual({ PORT: '4120', API_URL: 'http://localhost:3021', API_DIR: slotPath(api, 2) })
+    expect(readBlock(slotPath(api, 2)).APP_URL).toBe('http://localhost:4120')
+    expect(gitSlot(api, 'renumber').out).toContain('nothing to renumber')
+    expect(gitSlot(api, 'env').status).toBe(0)
   }, 20_000)
 })
