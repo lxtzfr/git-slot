@@ -67,6 +67,17 @@ describe('resolveEnv', () => {
     expect(r.values).toEqual({ PORT: '3031', DATABASE_URL: 'postgres://u:p@localhost:5432/app_3' })
     expect(r.secret).toEqual(['DATABASE_URL'])
   })
+
+  it('a database URL with @<service> takes that service\'s port, in the main checkout too', () => {
+    writeFileSync(join(server, '.env'), 'DATABASE_URL="postgres://u:p@localhost:5432/app"\n')
+    const env = { DATABASE_URL: '{database:DATABASE_URL@db}' }
+    const main = resolveCheckout(server)
+    const db = (target: { service: string }) => (target.service === 'db' ? 4101 : undefined)
+    expect(resolveEnv(main, { env, portOf: db }).values).toEqual({ DATABASE_URL: 'postgres://u:p@localhost:4101/app' })
+    expect(resolveEnv({ ...main, path: slotPath(server, 3), n: 3 }, { env, portOf: db }).values).toEqual({ DATABASE_URL: 'postgres://u:p@localhost:4101/app_3' })
+    expect(envRefs(main, env)).toEqual([{ key: 'DATABASE_URL', target: expect.objectContaining({ service: 'db' }) }])
+    expect(resolveEnv(main, { env, portOf: () => undefined }).skipped).toEqual([{ key: 'DATABASE_URL', reason: 'no port for db' }])
+  })
 })
 
 describe('serviceHost', () => {

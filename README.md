@@ -83,7 +83,9 @@ In each repo's `package.json` (`myStack`, its name before v2, is still read):
   `{port:<repo>/<service>}` at a sibling repo (`<parent>/<repo>`): its main checkout, or the slot `git-slot link` chose.
   `{dir:<repo>}` is that checkout's folder, for a script reading its files (`"SERVER_DIR": "{dir:server}"`, then
   `${SERVER_DIR}/openapi/web.json`, falling back to `../server` without git-slot).
-  `{database:<KEY>}` takes the main checkout's `.env` URL with the database name suffixed `_<n>` (slots only).
+  `{database:<KEY>}` takes the main checkout's `.env` URL with the database name suffixed `_<n>` (slots only);
+  `{database:<KEY>@<service>}` (`DATABASE_URL@workspace/db`) also puts that service's port in it, main checkout
+  included, so the URL follows a database a port supervisor moved.
 - `slot.copy` (`wt` before v5, still read): files or folders git doesn't carry, copied from the main checkout into a new slot (along with the files
   an `env.map.json` lists). `slot.setup`: commands run in a new slot (default `pnpm install` at the root and in every
   folder holding a tracked `pnpm-lock.yaml`, a nested pnpm project outside the root's workspace).

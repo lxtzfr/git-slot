@@ -55,17 +55,38 @@ export const slotPortOf: PortOf = (target) => {
 /** Every `{port:<ref>}` / `{url:<ref>}` of the env: which key points at which service of which checkout. */
 export function envRefs(checkout: Checkout, env = projectConfig(checkout.path).env ?? {}): { key: string; target: Target }[] {
   return Object.entries(env).flatMap(([key, template]) =>
-    [...template.matchAll(PLACEHOLDER)].filter(([, kind]) => kind === 'port' || kind === 'url').map(([, , ref]) => ({ key, target: refTarget(checkout, ref!) })),
+    [...template.matchAll(PLACEHOLDER)].flatMap(([, kind, ref]) => {
+      if (kind === 'port' || kind === 'url') return [{ key, target: refTarget(checkout, ref!) }]
+      const service = kind === 'database' ? databaseRef(ref!).service : undefined
+      return service ? [{ key, target: refTarget(checkout, service) }] : []
+    }),
   )
 }
 
-/** The main checkout keeps its `.env` database (no copy of a vault value in `.env.local`): null skips the key. */
-function resolveDatabase(checkout: Checkout, key: string): string | null {
-  if (!isSlotNumber(checkout.n)) return null
+/** `{database:<KEY>}` or `{database:<KEY>@<ref>}`: the `.env` key, and the service whose port the URL takes. */
+function databaseRef(ref: string): { key: string; service?: string } {
+  const at = ref.indexOf('@')
+  return at < 0 ? { key: ref } : { key: ref.slice(0, at), service: ref.slice(at + 1) }
+}
+
+/**
+ * The `.env` database URL for this checkout: a slot's database name gets `_<n>`; with `@<ref>` its port is that
+ * service's (moved by a port supervisor when two projects declare the same one). Without `@<ref>` the main checkout
+ * keeps its `.env` value (no copy of a vault value in `.env.local`): null skips the key.
+ */
+function resolveDatabase(checkout: Checkout, ref: string, portOf: PortOf): string | null {
+  const { key, service } = databaseRef(ref)
+  const slot = isSlotNumber(checkout.n)
+  if (!slot && !service) return null
   const value = readEnv(join(checkout.main, '.env'))[key]
   if (!value) throw new SlotError(`no ${key} in ${join(checkout.main, '.env')}`)
   const url = new URL(value)
-  url.pathname = `${url.pathname.replace(/_\d+$/, '')}_${checkout.n}`
+  if (slot) url.pathname = `${url.pathname.replace(/_\d+$/, '')}_${checkout.n}`
+  if (service) {
+    const port = portOf(refTarget(checkout, service))
+    if (port === undefined) throw new SlotError(`no port for ${service}`)
+    url.port = String(port)
+  }
   return url.toString()
 }
 
@@ -99,7 +120,7 @@ export function resolveEnv(
       const value = template.replace(PLACEHOLDER, (_, kind: string, ref: string) => {
         if (kind === 'database') {
           result.secret.push(key)
-          const url = resolveDatabase(checkout, ref)
+          const url = resolveDatabase(checkout, ref, portOf)
           if (url === null) skip = true
           return url ?? ''
         }

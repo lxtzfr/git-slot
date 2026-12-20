@@ -52,7 +52,8 @@ A repo with a `git-slot` script in `package.json` runs it as `pnpm git-slot <com
   `10 * n`. `"http": false` for a database (no local host name).
 - `env`: the keys written to `.env.local`: `{port:<service>}` / `{url:<service>}` (this checkout),
   `{port:<repo>/<service>}` (a sibling repo: its main checkout or the linked slot), `{dir:<repo>}` (that checkout's
-  folder), `{database:<KEY>}` (the `.env` URL with `_<n>` appended to the database name in a slot).
+  folder), `{database:<KEY>}` (the `.env` URL with `_<n>` appended to the database name in a slot; `{database:<KEY>@<ref>}`
+  also takes that service's port, in the main checkout too: the URL follows a moved database).
 - `slot.copy`: files git doesn't carry, copied from the main checkout into a new slot (`Library`, besides the files
   `env.map.json` lists); `slot.setup`: commands run in a new slot (default `pnpm install` at the root and in each folder
   with a tracked `pnpm-lock.yaml`).
